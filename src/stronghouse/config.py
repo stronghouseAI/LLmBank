@@ -26,6 +26,9 @@ LOG_FILE_MAX_BYTES = 5_000_000
 LOG_FILE_BACKUPS = 2
 # The Logs page reads at most this much from the end of a log file.
 LOG_READ_MAX_BYTES = 2_000_000
+# On Ctrl+C or `kill`, open connections (a streaming chat, a browser tab) get this long
+# to finish before the app quits anyway, so a stop never hangs with the port held.
+SHUTDOWN_GRACE_SECONDS = 5
 
 
 @dataclass(frozen=True)
@@ -76,6 +79,11 @@ class Settings:
     def engine_log_path(self) -> Path:
         """llama-server output for the model loaded last."""
         return self.data_dir / "engine.log"
+
+    @property
+    def engine_pid_path(self) -> Path:
+        """Process id of the running llama-server, so a crashed app's one can be stopped."""
+        return self.data_dir / "engine.pid"
 
     @property
     def startup_log_path(self) -> Path:

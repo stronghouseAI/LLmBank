@@ -7,9 +7,11 @@ docs/adr/0001-wrap-llama-cpp.md for why.
 from __future__ import annotations
 
 import logging
+import os
 import subprocess
 import threading
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -17,14 +19,22 @@ from pathlib import Path
 import httpx
 
 from stronghouse.core.agents import ModelTurn, ToolCall
+from stronghouse.core.engine_problems import (
+    diagnose_engine_log,
+    is_engine_command,
+    is_leftover_engine,
+    unsupported_flags,
+)
 from stronghouse.core.launch_args import build_server_args
 from stronghouse.core.models import LaunchPlan
+from stronghouse.services import processes
 
 log = logging.getLogger(__name__)
 
 VERSION_TIMEOUT_SECONDS = 10
 # Starting each GPU backend to list devices can take a few seconds on first run.
 LIST_DEVICES_TIMEOUT_SECONDS = 20
+HELP_TIMEOUT_SECONDS = 20
 STOP_TIMEOUT_SECONDS = 15
 LOG_TAIL_LINES = 40
 BENCHMARK_PROMPT = "Write a short paragraph explaining how a mixture-of-experts model works."
@@ -49,6 +59,8 @@ class EngineStatus:
     plan: LaunchPlan | None
     command: list[str]
     log_tail: list[str]
+    # Why the engine stopped, in plain words, when the log says (crashed only).
+    problem: str | None = None
 
 
 @dataclass(frozen=True)
@@ -66,11 +78,15 @@ class EngineController:
         port: int,
         log_path: Path,
         http: httpx.Client | None = None,
+        pid_path: Path | None = None,
     ) -> None:
         self._executable = executable
         self._host = host
+        # The configured port; _port is the one in use, which differs if it was taken.
+        self._preferred_port = port
         self._port = port
         self._log_path = log_path
+        self._pid_path = pid_path
         self._http = http or httpx.Client(timeout=httpx.Timeout(10.0, read=600.0))
         self._process: subprocess.Popen[bytes] | None = None
         self._model_path: str | None = None
@@ -79,6 +95,10 @@ class EngineController:
         self._lock = threading.Lock()
         self._cached_version: str | None = None
         self._cached_devices: str | None = None
+        self._cached_help: str | None = None
+        # llama-server is started from this one long-lived thread, because Linux ties
+        # "stop when the parent dies" to the starting thread, not the whole app.
+        self._spawner = ThreadPoolExecutor(max_workers=1, thread_name_prefix="engine-start")
 
     @property
     def base_url(self) -> str:
@@ -123,36 +143,85 @@ class EngineController:
             self._cached_devices = result.stdout + result.stderr
         return self._cached_devices
 
+    def help_text(self) -> str | None:
+        """`llama-server --help` output (the flags this build accepts), remembered."""
+        if self._cached_help is None:
+            try:
+                result = subprocess.run(
+                    [self._executable, "--help"],
+                    capture_output=True,
+                    text=True,
+                    timeout=HELP_TIMEOUT_SECONDS,
+                )
+            except (OSError, subprocess.SubprocessError):
+                return None
+            self._cached_help = result.stdout + result.stderr
+        return self._cached_help
+
     def start(self, model_path: Path, plan: LaunchPlan) -> EngineStatus:
         """Launch llama-server with the plan, replacing any running model.
 
+        Leftover llama-servers from earlier runs are stopped first. If the engine port
+        is still taken (by another program), a free port is used instead.
         Returns immediately; poll status() until READY. Large models take a while.
 
         Raises:
-            EngineError: if the executable cannot be started.
+            EngineError: if the executable cannot be started, or this llama.cpp build
+                does not accept one of the flags.
         """
         self.stop()
-        command = build_server_args(self._executable, model_path, plan, self._host, self._port)
+        self.stop_leftovers()
+        port = self._pick_port()
+        command = build_server_args(self._executable, model_path, plan, self._host, port)
+        self._check_flags(command)
         self._log_path.parent.mkdir(parents=True, exist_ok=True)
         log.info("starting engine", extra={"model": str(model_path), "command": command})
         with self._lock:
             try:
-                with self._log_path.open("wb") as log_file:
-                    self._process = subprocess.Popen(
-                        command, stdout=log_file, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL
-                    )
+                self._process = self._spawner.submit(self._spawn, command).result()
             except OSError as error:
                 raise EngineError(
                     f"Could not start {self._executable}. Is llama.cpp installed? ({error})"
                 ) from error
+            self._port = port
             self._model_path, self._plan, self._command = str(model_path), plan, command
+            self._record_pid(self._process.pid)
         return self.status()
+
+    def stop_leftovers(self) -> list[int]:
+        """Stop llama-servers left behind by an earlier run of the app; return their pids.
+
+        A leftover is one recorded in the pid file, holding the engine port, or started
+        with this app's host and port. Only llama-server processes are ever stopped.
+        """
+        with self._lock:
+            ours = self._process.pid if self._process else None
+        suspects = set(self._recorded_pids()) | processes.listening_pids(self._preferred_port)
+        leftovers = []
+        for pid in processes.all_pids():
+            if pid in (ours, os.getpid()):
+                continue
+            command = processes.command_line(pid)
+            named = pid in suspects and is_engine_command(command, self._executable)
+            if named or is_leftover_engine(
+                command, self._executable, self._host, self._preferred_port
+            ):
+                leftovers.append(pid)
+        for pid in leftovers:
+            log.warning("stopping a leftover llama-server", extra={"pid": pid})
+            processes.end_process(pid, STOP_TIMEOUT_SECONDS)
+        if not ours:
+            self._record_pid(None)
+        return leftovers
 
     def stop(self) -> None:
         with self._lock:
             process, self._process = self._process, None
             self._model_path, self._plan, self._command = None, None, []
-        if process is None or process.poll() is not None:
+        if process is None:
+            return
+        self._record_pid(None)
+        if process.poll() is not None:
             return
         process.terminate()
         try:
@@ -166,7 +235,10 @@ class EngineController:
         with self._lock:
             process = self._process
             snapshot = (self._model_path, self._plan, list(self._command))
-        return EngineStatus(self._state(process), *snapshot, log_tail=self._log_tail())
+        state = self._state(process)
+        tail = self._log_tail()
+        problem = diagnose_engine_log(tail) if state is EngineState.CRASHED else None
+        return EngineStatus(state, *snapshot, log_tail=tail, problem=problem)
 
     def benchmark(self) -> BenchmarkResult:
         """Generate a fixed number of tokens and report llama-server's own timings."""
@@ -245,6 +317,49 @@ class EngineController:
         except httpx.HTTPError:
             return EngineState.LOADING
         return EngineState.READY if health.status_code == httpx.codes.OK else EngineState.LOADING
+
+    def _spawn(self, command: list[str]) -> subprocess.Popen[bytes]:
+        with self._log_path.open("wb") as log_file:
+            return subprocess.Popen(
+                command,
+                stdout=log_file,
+                stderr=subprocess.STDOUT,
+                stdin=subprocess.DEVNULL,
+                preexec_fn=processes.die_with_parent(),
+            )
+
+    def _pick_port(self) -> int:
+        if processes.port_is_free(self._host, self._preferred_port):
+            return self._preferred_port
+        port = processes.free_port(self._host)
+        log.warning(
+            "engine port is taken; using another",
+            extra={"wanted": self._preferred_port, "using": port},
+        )
+        return port
+
+    def _check_flags(self, command: list[str]) -> None:
+        unknown = unsupported_flags(command[1:], self.help_text() or "")
+        if unknown:
+            raise EngineError(
+                f"This llama.cpp build does not accept {', '.join(unknown)}. Remove "
+                "it from your extra flags, or update llama.cpp."
+            )
+
+    def _record_pid(self, pid: int | None) -> None:
+        if self._pid_path is None:
+            return
+        if pid is None:
+            self._pid_path.unlink(missing_ok=True)
+            return
+        self._pid_path.parent.mkdir(parents=True, exist_ok=True)
+        self._pid_path.write_text(str(pid))
+
+    def _recorded_pids(self) -> list[int]:
+        if self._pid_path is None or not self._pid_path.exists():
+            return []
+        text = self._pid_path.read_text().strip()
+        return [int(text)] if text.isdigit() else []
 
     def _log_tail(self) -> list[str]:
         if not self._log_path.exists():

@@ -51,6 +51,9 @@ class FakeEngine:
     def stop(self):
         self.state = EngineState.STOPPED
 
+    def stop_leftovers(self):
+        return []
+
     def version(self):
         return "test"
 

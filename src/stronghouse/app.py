@@ -111,6 +111,7 @@ def build_services(settings: Settings) -> Services:
         settings.host,
         settings.engine_port,
         log_path=settings.engine_log_path,
+        pid_path=settings.engine_pid_path,
     )
     downloads = DownloadManager(hub, indexer, settings.archive_dir, engine.version)
     agents = AgentStore(settings.agents_database_path)
@@ -157,6 +158,9 @@ class UiFiles(StaticFiles):
 def create_app(services: Services) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        # A llama-server from a run that crashed or was killed still holds GPU memory
+        # and the engine port; nothing else would ever stop it.
+        services.engine.stop_leftovers()
         if services.jobs is not None:
             services.jobs.start()
         yield
