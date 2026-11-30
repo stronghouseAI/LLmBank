@@ -30,6 +30,9 @@ class FakeEngine:
     def stop(self):
         self.started = None
 
+    def stop_leftovers(self):
+        return []
+
     def status(self):
         from stronghouse.services.engine import EngineState, EngineStatus
 

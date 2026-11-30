@@ -42,6 +42,9 @@ class FakeEngine:
     def stop(self):
         self.started = None
 
+    def stop_leftovers(self):
+        return []
+
     def status(self):
         state = EngineState.READY if self.started else EngineState.STOPPED
         model_path, plan = self.started or (None, None)

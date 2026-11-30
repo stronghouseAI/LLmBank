@@ -186,6 +186,13 @@ NVMe reads about four times faster than SATA. The speed forecast uses the vault
 drive's kind; set `STRONGHOUSE_DISK_GBPS` if you measured your own. The app never
 deletes model files.
 
+## When a model will not load
+
+The Run page shows why the engine stopped (port taken, out of GPU memory, a flag
+this llama.cpp build does not know). The app stops llama-servers left over from
+earlier runs by itself, on start and before every load. If the app itself says its
+port is in use, it prints the process holding it and the command to stop it.
+
 ## Configuration
 
 All settings are environment variables (defined in one place, `src/stronghouse/config.py`):

@@ -488,15 +488,15 @@ async function pollEngine() {
   const status = await api("/engine").catch(() => null);
   if (!status) { showEngineState("offline", "", OFFLINE_MESSAGE); return; }
   const model = status.model_path ? status.model_path.split("/").pop() : "";
-  showEngineState(status.state, model);
-  const logTail = status.log_tail ?? [];
-  setLogText($("#run-log"), logTail.join("\n"));
-  const outOfMemory = status.state === "crashed" && logTail.some((l) => /failed to allocate/i.test(l));
-  if (outOfMemory && !pollEngine.warned) {
-    pollEngine.warned = true;
-    toast("Ran out of GPU memory. Try a smaller context, a q8_0 KV cache, or more experts on CPU.");
-  }
-  if (status.state !== "crashed") pollEngine.warned = false;
+  // The server explains a crash in plain words (port taken, out of memory, unknown flag).
+  const problem = status.problem ?? "";
+  showEngineState(status.state, model, problem);
+  setLogText($("#run-log"), (status.log_tail ?? []).join("\n"));
+  const notice = $("#run-problem");
+  notice.textContent = problem;
+  notice.hidden = !problem;
+  if (problem && pollEngine.warned !== problem) toast(problem);
+  pollEngine.warned = problem;
 }
 
 // ---------- chat ----------
