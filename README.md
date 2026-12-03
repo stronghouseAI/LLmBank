@@ -1,18 +1,16 @@
 # StronghouseAI
 
 Run big open-weight language models on ordinary hardware, and keep your own
-offline archive of them.
+offline archive of them, then when the pay-walls start to darken the AI doorway in the open weights, we be good.
 
-StronghouseAI is a local model studio. Its main job is **Mixture-of-Experts
+LLm_Bank is a local model host like a local llm bank. Its main job is **Mixture-of-Experts
 (MoE) offloading**: it reads a model file, checks your GPU and RAM, and works
 out how to split the model so the always-used parts sit on the GPU and the
 large expert weights run from system RAM. Its second job is **archiving**:
 downloads are resumable, checksum-verified, and stored with their model card,
 license and engine version so they still work years from now without internet.
 
-Its third part is the **Agent shop**: create agents like RPG characters and let
-them do tasks on your computer with the local model, asking your permission for
-every action.
+Its third part is the **Agent shop**: create agents build and deploy, add skills and permissions blahh blahh pretty self explanatory.
 
 Inference itself is done by [llama.cpp](https://github.com/ggml-org/llama.cpp)'s
 `llama-server`, which StronghouseAI starts and controls.
@@ -31,7 +29,7 @@ Inference itself is done by [llama.cpp](https://github.com/ggml-org/llama.cpp)'s
 - **System**: GPU, RAM, CPU and engine version, plus the **GPU backend** (CUDA for NVIDIA, Vulkan or ROCm for AMD) and this machine's **model size limits**: how big a model runs fully on the GPU, how big runs from GPU + RAM, and that anything bigger still runs from disk. NVIDIA cards are read with `nvidia-smi`, AMD cards straight from the `amdgpu` driver, and `llama-server --list-devices` tells the app which backend your llama.cpp build has. See `docs/adr/0018-amd-gpus-and-machine-profiles.md`.
 - **Logs**: the app, engine, jobs, agents and startup logs in one place. **Copy** or **Copy all logs** puts them on the clipboard ready to paste to Claude, with tokens and passwords hidden. `shai logs` does the same in the terminal, even when the app will not start. See `docs/adr/0012-log-window.md`.
 
-## Terminal version (`shai`)
+## Terminal version, CLI for linux leaning peeps,(`shai`)
 
 Everything also works from the terminal. The first command starts the app in the
 background if it is not already running, so the web UI and the terminal share
@@ -247,4 +245,4 @@ src/stronghouse/
 ```
 
 Design decisions and their reasons are in [`docs/adr/`](docs/adr). The code
-follows the project's *10 Rules for Code That Survives the Long Term*.
+follows the project's *10 Rules for Code That Survives the Long Term* a Document used as frame work for good coding practice.
