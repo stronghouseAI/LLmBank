@@ -591,3 +591,12 @@ def test_agentvault_run_is_the_same_as_quest(shai, tmp_path: Path):
     ]
     code, out = run("agentvault", "run", "Reader", "Read", "the", "note", answers=["n"])
     assert code == 0 and "Denied." in out
+
+
+def test_ask_keeps_the_answer_for_the_phone(shai, tmp_path):
+    run, _ = shai
+    run("load", "qwen3")
+    assert run("ask", "hello", "there")[0] == 0
+    saved = tmp_path / "last-answer.md"
+    assert saved.read_text(encoding="utf-8").startswith("> hello there\n\n")
+    assert saved.stat().st_mode & 0o777 == 0o600

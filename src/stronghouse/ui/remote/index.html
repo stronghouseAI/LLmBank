@@ -72,11 +72,21 @@
 
     <section id="term" hidden>
       <div id="quick" class="keys">
+        <button type="button" id="answer" class="primary">answer</button>
         <button type="button" data-send="shai status&#13;">status</button>
         <button type="button" data-send="shai vault ls&#13;">vault ls</button>
         <button type="button" data-send="shai chat&#13;">chat</button>
         <button type="button" data-send="shai logs --problems&#13;">problems</button>
         <button type="button" id="reconnect">reconnect</button>
+      </div>
+      <div id="answer-view" hidden>
+        <div class="row">
+          <button type="button" id="answer-copy" class="primary">Copy</button>
+          <button type="button" id="answer-save">Download .md</button>
+          <button type="button" id="answer-close">Close</button>
+        </div>
+        <p id="answer-note" class="muted" role="status"></p>
+        <pre id="answer-text"></pre>
       </div>
       <div id="screen"></div>
       <form id="line">

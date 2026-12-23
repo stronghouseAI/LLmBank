@@ -52,6 +52,7 @@ from stronghouse.core.text_tool_calls import (
     starts_text_call,
 )
 from stronghouse.services.build_info import build_id
+from stronghouse.services.last_answer import save_last_answer
 from stronghouse.services.log_files import read_all_logs, read_log
 
 GIB = 1024**3
@@ -277,7 +278,9 @@ FILES_KIND = ToolKind(
 
 def ask(api: ApiClient, args: argparse.Namespace) -> None:
     messages = [{"role": "user", "content": " ".join(args.prompt)}]
-    _answer(api, messages, ChatOptions.from_args(args))
+    question = messages[0]["content"]
+    reply = _answer(api, messages, ChatOptions.from_args(args))
+    save_last_answer(args.last_answer_path, question, reply)
 
 
 def chat(api: ApiClient, args: argparse.Namespace) -> None:
@@ -316,6 +319,7 @@ def chat(api: ApiClient, args: argparse.Namespace) -> None:
         messages.append({"role": "user", "content": text})
         reply = _answer(api, messages, options)
         messages.append({"role": "assistant", "content": reply})
+        save_last_answer(args.last_answer_path, text, reply)
 
 
 def _switch(command: str, current: bool) -> bool:
@@ -912,6 +916,7 @@ def run(argv: list[str], settings: Settings, api: ApiClient | None = None) -> in
         print("Stopped." if stop_background_server(settings) else "No background app was running.")
         return 0
     try:
+        args.last_answer_path = settings.last_answer_path
         api = api or connect(settings)
         _warn_if_app_is_stale(api)
         args.handler(api, args)

@@ -24,6 +24,7 @@ from stronghouse.api.errors import install_error_handlers
 from stronghouse.cli.client import ApiClient, ApiError, connect
 from stronghouse.config import Settings
 from stronghouse.core.remote_access import LoginThrottle, same_origin, token_matches
+from stronghouse.services.last_answer import read_last_answer
 from stronghouse.services.terminal import TerminalSession, ssh_command
 
 log = logging.getLogger(__name__)
@@ -72,6 +73,7 @@ def create_remote_app(
 ) -> FastAPI:
     app = FastAPI(title="StronghouseAI remote", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.token = token
+    app.state.answer_path = settings.last_answer_path
     app.state.throttle = LoginThrottle()
     app.state.terminals = 0
     app.state.connect = connector or (lambda start: connect(settings, start_if_needed=start))
@@ -158,6 +160,11 @@ def state(request: Request) -> dict:
         }
     except (ApiError, httpx.HTTPError) as error:
         return {"app_running": False, "detail": str(error)}
+
+
+@private.get("/answer")
+def answer(request: Request) -> dict:
+    return {"text": read_last_answer(request.app.state.answer_path)}
 
 
 @private.post("/wake")

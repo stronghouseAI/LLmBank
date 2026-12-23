@@ -210,6 +210,39 @@ function openTerminal() {
   term.focus();
 }
 
+// ---------- last answer ----------
+// Terminal text is hard to select on a phone, so the latest reply is shown as plain text.
+$("#answer").onclick = async () => {
+  let text = "";
+  let note = "";
+  try {
+    text = (await api("/answer")).text;
+    if (!text) note = "No answer yet. Ask something with shai chat or shai ask.";
+  } catch (error) {
+    note = error.message;
+  }
+  $("#answer-text").textContent = text;
+  $("#answer-note").textContent = note;
+  $("#answer-copy").disabled = $("#answer-save").disabled = !text;
+  $("#answer-view").hidden = false;
+};
+$("#answer-close").onclick = () => { $("#answer-view").hidden = true; };
+$("#answer-copy").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($("#answer-text").textContent);
+    $("#answer-note").textContent = "Copied.";
+  } catch (error) {
+    $("#answer-note").textContent = "Could not copy. Press and hold the text instead.";
+  }
+};
+$("#answer-save").onclick = () => {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([$("#answer-text").textContent], { type: "text/markdown" }));
+  link.download = `answer-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-")}.md`;
+  link.click();
+  URL.revokeObjectURL(link.href);
+};
+
 function showTab(name) {
   for (const tab of ["home", "term"]) {
     $(`#${tab}`).hidden = tab !== name;

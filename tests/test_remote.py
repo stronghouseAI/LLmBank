@@ -175,3 +175,10 @@ def test_page_ids_exist_and_nothing_comes_from_the_internet():
     assert not re.search(r'(?:src|href)="(?:https?:)?//', html)
     for name in re.findall(r'(?:src|href)="([^"#]+)"', html):
         assert (STATIC / name).is_file(), name
+
+
+def test_answer_is_only_for_the_signed_in(client, tmp_path):
+    (tmp_path / "last-answer.md").write_text("an answer", encoding="utf-8")
+    assert client.get("/remote/api/answer").status_code == 401
+    sign_in(client)
+    assert client.get("/remote/api/answer").json() == {"text": "an answer"}

@@ -62,6 +62,11 @@ class Settings:
     remote_ssh_port: int = 22
 
     @property
+    def last_answer_path(self) -> Path:
+        """The latest `shai chat` / `shai ask` reply, for the phone remote to hand over."""
+        return self.data_dir / "last-answer.md"
+
+    @property
     def remote_token_path(self) -> Path:
         """The secret the phone signs in with (owner-readable only)."""
         return self.data_dir / "remote.token"

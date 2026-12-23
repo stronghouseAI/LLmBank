@@ -91,7 +91,8 @@ Open that address on the phone, paste the token, then use the browser menu's
 **Add to Home screen**. Never use `tailscale funnel` for this: that would put it on the
 public internet.
 
-The Terminal tab logs in over SSH (your usual password or key). If your phone keyboard
+The **answer** button shows the latest `shai chat` / `shai ask` reply, to copy or download
+as Markdown. The Terminal tab logs in over SSH (your usual password or key). If your phone keyboard
 mangles what you type (a correct password is refused), use the **Type here, then Send** box. With `tmux` installed
 the session survives a locked phone. `shai remote --new-token` signs every phone out
 (restart the running remote afterwards).
