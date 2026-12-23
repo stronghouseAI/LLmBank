@@ -267,10 +267,18 @@ $("#avatar").onpointerdown = (event) => {
   pulse((event.clientX - box.left) / box.width * COLUMNS, (event.clientY - box.top) / box.height * ROWS);
 };
 
-// The browser stops calling this while the app is in the background, so it costs nothing then.
+// The sea moves slowly, so a few frames a second are enough. Redrawing on every screen
+// refresh made slower phones sluggish. Nothing is drawn while the matrix is not on screen;
+// the browser stops calling this at all while the app is in the background.
+const FRAME_MS = 50;
 const stillness = matchMedia("(prefers-reduced-motion: reduce)");
+let drawnAt = 0;
 function animate(millis) {
-  drawMatrix($("#avatar"), mood, stillness.matches ? 0 : millis / 1000);
+  const canvas = $("#avatar");
+  if (millis - drawnAt >= FRAME_MS && canvas.offsetParent !== null) {
+    drawnAt = millis;
+    drawMatrix(canvas, mood, stillness.matches ? 0 : millis / 1000);
+  }
   requestAnimationFrame(animate);
 }
 requestAnimationFrame(animate);
