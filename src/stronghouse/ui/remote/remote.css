@@ -1,0 +1,39 @@
+/* Plain text, like a terminal editor: black, one colour, the system's own font, and
+   inverted text for whatever is selected. No images, shadows or animation. */
+:root { --bg: #000; --text: #d0d0d0; --dim: #808080; --mono: ui-monospace, monospace; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--text); font: 15px/1.4 var(--mono); }
+#main { display: flex; flex-direction: column; height: 100dvh; }
+nav { display: flex; padding-top: env(safe-area-inset-top); border-bottom: 1px solid var(--dim); }
+.tab { flex: 1; }
+.tab.active, button.primary, button:active, #ctrl[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.screen { width: 100%; max-width: 480px; margin: 0 auto; padding: 12px; }
+#home { flex: 1; overflow-y: auto; }
+h1 { font-size: inherit; margin: 0 0 8px; }
+#mood { margin: 0; font-weight: bold; }
+.muted { color: var(--dim); margin: 4px 0; }
+.notice { white-space: pre-wrap; min-height: 1.4em; margin: 8px 0; }
+label { display: block; margin: 8px 0 0; color: var(--dim); }
+input, select, button { font: inherit; color: var(--text); background: var(--bg); border: 0; border-radius: 0;
+  min-height: 44px; padding: 8px; }
+input, select { width: 100%; border-bottom: 1px solid var(--dim); }
+button:disabled { color: var(--dim); }
+button::before { content: "["; }
+button::after { content: "]"; }
+#spin { margin: 4px 0; min-height: 1.4em; white-space: pre; }
+summary { min-height: 32px; color: var(--dim); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+#line { display: flex; gap: 4px; padding: 0 4px; flex-shrink: 0; border-top: 1px solid var(--dim); }
+#line input { flex: 1; min-width: 0; border: 0; }
+#answer-view { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column;
+  padding: env(safe-area-inset-top) 12px env(safe-area-inset-bottom); background: var(--bg); }
+#answer-note { min-height: 1.4em; }
+#answer-text { flex: 1; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  font: inherit; user-select: text; }
+#term { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+#screen { flex: 1; min-height: 0; padding: 2px; }
+.keys { display: flex; overflow-x: auto; flex-shrink: 0; }
+.keys button { min-width: 40px; padding: 4px 6px; flex-shrink: 0; }
+#keys { padding-bottom: env(safe-area-inset-bottom); }

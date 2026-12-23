@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Iterator
 from dataclasses import asdict, replace
 from datetime import date, datetime
 from pathlib import Path
@@ -208,6 +209,22 @@ def benchmark(request: Request) -> dict:
         raise HTTPException(502, f"Engine did not answer: {error}") from error
 
 
+class _ClosingStream(StreamingResponse):
+    """Hangs up on the engine when the reply ends, so a stopped reply stops generating."""
+
+    def __init__(self, upstream: Iterator[bytes], content: Iterator[bytes], **kwargs):
+        super().__init__(content, **kwargs)
+        self._upstream = upstream
+
+    async def __call__(self, scope, receive, send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            close = getattr(self._upstream, "close", None)
+            if close:
+                close()
+
+
 @router.post("/chat")
 def chat(body: ChatRequest, request: Request) -> StreamingResponse:
     engine = request.app.state.services.engine
@@ -230,7 +247,7 @@ def chat(body: ChatRequest, request: Request) -> StreamingResponse:
             log.warning("Chat stream broke off: %s", error)
             yield sse_error(f"The engine stopped mid-reply: {error}")
 
-    return StreamingResponse(events(), media_type="text/event-stream")
+    return _ClosingStream(stream, events(), media_type="text/event-stream")
 
 
 def _chat_payload(body: ChatRequest) -> dict:

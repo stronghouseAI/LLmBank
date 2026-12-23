@@ -2,6 +2,7 @@
 
 import json
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -591,3 +592,68 @@ def test_agentvault_run_is_the_same_as_quest(shai, tmp_path: Path):
     ]
     code, out = run("agentvault", "run", "Reader", "Read", "the", "note", answers=["n"])
     assert code == 0 and "Denied." in out
+
+
+def test_ask_keeps_the_answer_for_the_phone(shai, tmp_path):
+    run, _ = shai
+    run("load", "qwen3")
+    assert run("ask", "hello", "there")[0] == 0
+    saved = tmp_path / "last-answer.md"
+    assert saved.read_text(encoding="utf-8").startswith("> hello there\n\n")
+    assert saved.stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize("is_terminal", [True, False])
+def test_clear_wipes_a_terminal_but_not_a_pipe(shai, monkeypatch, is_terminal):
+    run, _ = shai
+    run("load", "qwen3")
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: is_terminal)
+    code, out = run("chat", answers=["/clear", "/exit"])
+    assert code == 0 and "Started a new conversation" in out
+    assert ("\033[2J\033[3J" in out) is is_terminal
+
+
+def test_a_reply_that_is_all_thinking_is_asked_again_without_it(shai):
+    run, services = shai
+    run("load", "qwen3")
+    services.engine.replies = [({"reasoning_content": "round and round"},), ({"content": "Done."},)]
+    code, out = run("ask", "three", "commands")
+    assert code == 0 and "used up its reply on thinking" in out and "Done." in out
+    assert services.engine.chat_bodies[-1]["chat_template_kwargs"] == {"enable_thinking": False}
+
+
+def test_think_off_inside_chat(shai):
+    run, services = shai
+    run("load", "qwen3")
+    code, out = run("chat", answers=["/think off", "hi", "/exit"])
+    assert code == 0 and "Thinking is off" in out
+    assert services.engine.chat_bodies[-1]["chat_template_kwargs"] == {"enable_thinking": False}
+
+
+def test_ctrl_c_at_the_prompt_keeps_the_chat_open(shai, monkeypatch):
+    run, _ = shai
+    run("load", "qwen3")
+    typed = iter([KeyboardInterrupt, "hello", "/exit"])
+
+    def prompt(_):
+        item = next(typed)
+        if item is KeyboardInterrupt:
+            raise item
+        return item
+
+    monkeypatch.setattr("stronghouse.cli.prompting.prompt_user", prompt)
+    code, out = run("chat")
+    assert code == 0 and "391" in out
+
+
+def test_project_notes_reach_the_model(shai, tmp_path):
+    run, services = shai
+    (tmp_path / "projects" / "shop").mkdir(parents=True)
+    (tmp_path / "projects" / "shop" / "prices.md").write_text("# Prices\nA deposit is 50.\n")
+    run("load", "qwen3")
+    code, out = run("chat", answers=["/project shop", "deposit?", "/project off", "again", "/exit"])
+    assert code == 0 and "notes: 1 of 1 sections (prices.md)" in out
+    with_notes, without = services.engine.chat_bodies[-2:]
+    assert with_notes["messages"][0]["role"] == "system"
+    assert "A deposit is 50." in with_notes["messages"][0]["content"]
+    assert [m["role"] for m in without["messages"]].count("system") == 0
