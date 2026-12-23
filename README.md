@@ -68,7 +68,7 @@ Run `shai --help` or `shai <command> --help` for every option. Inside the repo u
 
 ## Phone remote (`shai remote`)
 
-Run StronghouseAI from your phone: a pixel house that shows whether a model is awake,
+Run StronghouseAI from your phone: a rippling pixel matrix that shows whether a model is awake,
 buttons to load, unload and speed-test models, and a real SSH terminal.
 
 **On the server, once:**

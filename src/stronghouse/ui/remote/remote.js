@@ -3,11 +3,9 @@
 
 const $ = (selector) => document.querySelector(selector);
 const POLL_MS = 4000;
-const FRAME_MS = 600;
 const KEYS = { esc: "\x1b", tab: "\t", up: "\x1b[A", down: "\x1b[B", right: "\x1b[C", left: "\x1b[D" };
 
 let mood = "offline";
-let frame = 0;
 let busy = false;
 let modelList = "";
 
@@ -52,7 +50,7 @@ function fillModels(models) {
   if (models.some((m) => String(m.id) === chosen)) $("#model").value = chosen;
 }
 
-async function readState() {
+async function refresh() {
   if ($("#main").hidden) return;
   let state;
   try {
@@ -79,15 +77,11 @@ async function readState() {
   if (state.models.length === 0) $("#notice").textContent = "No models in the vault yet. Use `shai get` in the Terminal.";
 }
 
-async function refresh() {
-  await readState();
-  drawHouse($("#avatar"), mood, frame); // at once, so the face matches the words
-}
-
 // Run one button's action, showing what happened and blocking double taps.
 async function act(working, action) {
   if (busy) return;
   busy = true;
+  pulse();
   const buttons = [...document.querySelectorAll("#controls button, #wake")];
   buttons.forEach((b) => { b.disabled = true; });
   $("#notice").textContent = working;
@@ -97,6 +91,7 @@ async function act(working, action) {
     $("#notice").textContent = error.message;
   }
   busy = false;
+  pulse();
   buttons.forEach((b) => { b.disabled = false; });
   await refresh();
 }
@@ -231,7 +226,17 @@ document.querySelectorAll("[data-key], [data-send]").forEach((button) => {
   button.onclick = () => { type(button.dataset.send ?? KEYS[button.dataset.key]); term.focus(); };
 });
 
-setInterval(() => { drawHouse($("#avatar"), mood, ++frame); }, FRAME_MS);
 setInterval(refresh, POLL_MS);
-drawHouse($("#avatar"), mood, frame);
+$("#avatar").onpointerdown = (event) => {
+  const box = event.target.getBoundingClientRect();
+  pulse((event.clientX - box.left) / box.width * COLUMNS, (event.clientY - box.top) / box.height * ROWS);
+};
+
+// The browser stops calling this while the app is in the background, so it costs nothing then.
+const stillness = matchMedia("(prefers-reduced-motion: reduce)");
+function animate(millis) {
+  drawMatrix($("#avatar"), mood, stillness.matches ? 0 : millis / 1000);
+  requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
 api("/state").then(() => { showMain(); refresh(); }).catch(showLogin);

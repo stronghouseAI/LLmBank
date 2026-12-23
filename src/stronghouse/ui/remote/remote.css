@@ -13,7 +13,7 @@ nav { display: flex; padding-top: env(safe-area-inset-top); }
 .tab.active { border-bottom-color: var(--accent); color: var(--accent); }
 .screen { width: 100%; max-width: 420px; margin: 0 auto; padding: 16px; text-align: center; }
 #home { flex: 1; overflow-y: auto; }
-#avatar { width: 192px; height: 192px; image-rendering: pixelated; }
+#avatar { width: 100%; max-width: 360px; aspect-ratio: 3 / 2; touch-action: manipulation; }
 h1 { color: var(--accent); }
 .muted { color: var(--muted); font-size: 13px; }
 .error { color: var(--danger); }
