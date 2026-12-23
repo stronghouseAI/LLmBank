@@ -2,7 +2,6 @@
 "use strict";
 
 const $ = (selector) => document.querySelector(selector);
-const POLL_MS = 4000;
 const KEYS = { esc: "\x1b", tab: "\t", up: "\x1b[A", down: "\x1b[B", right: "\x1b[C", left: "\x1b[D" };
 
 let mood = "offline";
@@ -49,6 +48,25 @@ function fillModels(models) {
   if (models.some((m) => String(m.id) === chosen)) $("#model").value = chosen;
 }
 
+// A turning star and filling dots, only while something is being worked on. The timer
+// stops itself afterwards, so an idle screen does nothing at all.
+const STARS = ["✶", "✸", "✹", "✺", "✹", "✸"];
+const DOTS = 10;
+let spinner = null;
+let frame = 0;
+function spin() {
+  spinner ??= setInterval(() => {
+    if (!busy && mood !== "loading") {
+      clearInterval(spinner);
+      spinner = null;
+      $("#spin").textContent = "";
+      return;
+    }
+    frame += 1;
+    $("#spin").textContent = `${STARS[frame % STARS.length]} ${".".repeat(frame % (DOTS + 1))}`;
+  }, 200);
+}
+
 async function refresh() {
   if ($("#main").hidden) return;
   let state;
@@ -68,6 +86,7 @@ async function refresh() {
     return;
   }
   [mood, $("#mood").textContent] = describe(state.engine);
+  if (mood === "loading") spin();
   const hw = state.hardware;
   $("#machine").textContent = (hw.gpu_name ? `${hw.gpu_name}: ${gb(hw.gpu_free_bytes)} free · ` : "")
     + `RAM ${gb(hw.ram_available_bytes)} free`;
@@ -81,7 +100,7 @@ async function refresh() {
 async function act(working, action) {
   if (busy) return;
   busy = true;
-  pulse();
+  spin();
   const buttons = [...document.querySelectorAll("#controls button, #wake")];
   buttons.forEach((b) => { b.disabled = true; });
   $("#notice").textContent = working;
@@ -91,9 +110,9 @@ async function act(working, action) {
     $("#notice").textContent = error.message;
   }
   busy = false;
-  pulse();
   buttons.forEach((b) => { b.disabled = false; });
   await refresh();
+  schedulePoll();
 }
 
 function choice() {
@@ -196,9 +215,27 @@ function connectTerminal() {
   };
 }
 
-function openTerminal() {
+// The terminal is by far the biggest download, so it is fetched on first use only.
+let terminalCode = null;
+function fetchFile(tag, attributes) {
+  return new Promise((resolve, reject) => {
+    const element = Object.assign(document.createElement(tag), attributes, { onload: resolve, onerror: reject });
+    document.head.append(element);
+  });
+}
+function loadTerminalCode() {
+  terminalCode ??= Promise.all([
+    fetchFile("link", { rel: "stylesheet", href: "vendor/xterm.css" }),
+    fetchFile("script", { src: "vendor/xterm.js" }),
+    fetchFile("script", { src: "vendor/addon-fit.js" }),
+  ]).catch((error) => { terminalCode = null; throw error; });
+  return terminalCode;
+}
+
+async function openTerminal() {
+  await loadTerminalCode();
   if (!term) {
-    term = new Terminal({ cursorBlink: true, fontSize: 13, fontFamily: "ui-monospace, Menlo, monospace" });
+    term = new Terminal({ cursorBlink: false, fontSize: 13, fontFamily: "ui-monospace, Menlo, monospace" });
     fit = new FitAddon.FitAddon();
     term.loadAddon(fit);
     term.open($("#screen"));
@@ -250,36 +287,35 @@ function showTab(name) {
     $(`#${tab}`).hidden = tab !== name;
     $(`#tab-${tab}`).classList.toggle("active", tab === name);
   }
-  if (name === "term") openTerminal();
+  if (name === "term") openTerminal().catch(() => { $("#screen").textContent = "Could not load the terminal."; });
+  else refresh();
 }
 
 $("#tab-home").onclick = () => showTab("home");
 $("#tab-term").onclick = () => showTab("term");
-$("#reconnect").onclick = connectTerminal;
+$("#more").onclick = () => {
+  $("#extra").hidden = !$("#extra").hidden;
+  $("#more").setAttribute("aria-expanded", String(!$("#extra").hidden));
+};
+$("#reconnect").onclick = () => (term ? connectTerminal() : openTerminal());
 $("#ctrl").onclick = () => { setCtrl(!ctrlDown); term.focus(); };
 document.querySelectorAll("[data-key], [data-send]").forEach((button) => {
   button.onclick = () => { type(button.dataset.send ?? KEYS[button.dataset.key]); term.focus(); };
 });
 
-setInterval(refresh, POLL_MS);
-$("#avatar").onpointerdown = (event) => {
-  const box = event.target.getBoundingClientRect();
-  pulse((event.clientX - box.left) / box.width * COLUMNS, (event.clientY - box.top) / box.height * ROWS);
-};
-
-// The sea moves slowly, so a few frames a second are enough. Redrawing on every screen
-// refresh made slower phones sluggish. Nothing is drawn while the matrix is not on screen;
-// the browser stops calling this at all while the app is in the background.
-const FRAME_MS = 50;
-const stillness = matchMedia("(prefers-reduced-motion: reduce)");
-let drawnAt = 0;
-function animate(millis) {
-  const canvas = $("#avatar");
-  if (millis - drawnAt >= FRAME_MS && canvas.offsetParent !== null) {
-    drawnAt = millis;
-    drawMatrix(canvas, mood, stillness.matches ? 0 : millis / 1000);
-  }
-  requestAnimationFrame(animate);
+// Ask again often only while a model is loading, and never when the status is not on screen.
+const LOADING_POLL_MS = 3000;
+const IDLE_POLL_MS = 15000;
+const onScreen = () => !document.hidden && !$("#home").hidden;
+let nextPoll = null;
+function schedulePoll() {
+  clearTimeout(nextPoll);
+  nextPoll = setTimeout(poll, mood === "loading" ? LOADING_POLL_MS : IDLE_POLL_MS);
 }
-requestAnimationFrame(animate);
+async function poll() {
+  if (onScreen()) await refresh().catch(() => {});
+  schedulePoll();
+}
+document.addEventListener("visibilitychange", () => { if (onScreen()) refresh(); });
+schedulePoll();
 api("/state").then(() => { showMain(); refresh(); }).catch(showLogin);

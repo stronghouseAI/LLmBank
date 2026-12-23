@@ -9,7 +9,6 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png">
   <link rel="apple-touch-icon" href="icon-180.png">
-  <link rel="stylesheet" href="vendor/xterm.css">
   <link rel="stylesheet" href="remote.css">
 </head>
 <body>
@@ -28,17 +27,20 @@
     </nav>
 
     <section id="home" class="screen">
-      <canvas id="avatar" width="288" height="288" role="img" aria-label="Status lights"></canvas>
       <p id="mood" aria-live="polite">Knocking on the door…</p>
+      <p id="spin" aria-hidden="true"></p>
       <p id="machine" class="muted"></p>
-      <button type="button" id="wake" class="primary" hidden>Wake the house</button>
+      <button type="button" id="wake" class="primary" hidden>Wake</button>
       <p id="notice" class="notice" role="status"></p>
 
       <div id="controls" hidden>
-        <label for="model">Model</label>
-        <select id="model"></select>
+        <select id="model" aria-label="Model"></select>
+        <div class="row">
+          <button type="button" id="load" class="primary">Load</button>
+          <button type="button" id="unload">Unload</button>
+        </div>
         <details>
-          <summary>Options</summary>
+          <summary>more</summary>
           <label for="ctx">Context length</label>
           <select id="ctx">
             <option value="4096">4k</option>
@@ -56,27 +58,26 @@
           <input id="ngl" type="number" min="0" inputmode="numeric">
           <label for="moe">Expert blocks on CPU (blank = auto)</label>
           <input id="moe" type="number" min="0" inputmode="numeric">
+          <div class="row">
+            <button type="button" id="check">Fit?</button>
+            <button type="button" id="bench">Speed</button>
+            <button type="button" id="rescan">Rescan</button>
+            <button type="button" id="logout">Sign out</button>
+          </div>
         </details>
-        <div class="row">
-          <button type="button" id="load" class="primary">Load model</button>
-          <button type="button" id="unload">Unload</button>
-        </div>
-        <div class="row">
-          <button type="button" id="check">Will it fit?</button>
-          <button type="button" id="bench">Speed test</button>
-          <button type="button" id="rescan">Rescan</button>
-        </div>
       </div>
-      <button type="button" id="logout" class="link">Sign out</button>
     </section>
 
     <section id="term" hidden>
       <div id="quick" class="keys">
         <button type="button" id="answer" class="primary">answer</button>
-        <button type="button" data-send="shai status&#13;">status</button>
-        <button type="button" data-send="shai vault ls&#13;">vault ls</button>
-        <button type="button" data-send="shai projects&#13;">projects</button>
         <button type="button" data-send="shai chat&#13;">chat</button>
+        <button type="button" id="more" aria-expanded="false">more</button>
+      </div>
+      <div id="extra" class="keys" hidden>
+        <button type="button" data-send="shai status&#13;">status</button>
+        <button type="button" data-send="shai vault ls&#13;">models</button>
+        <button type="button" data-send="shai projects&#13;">projects</button>
         <button type="button" data-send="shai logs --problems&#13;">problems</button>
         <button type="button" id="reconnect">reconnect</button>
       </div>
@@ -100,21 +101,12 @@
         <button type="button" data-key="esc">Esc</button>
         <button type="button" data-key="tab">Tab</button>
         <button type="button" id="ctrl" aria-pressed="false">Ctrl</button>
-        <button type="button" data-key="left" aria-label="Left">←</button>
         <button type="button" data-key="up" aria-label="Up">↑</button>
         <button type="button" data-key="down" aria-label="Down">↓</button>
-        <button type="button" data-key="right" aria-label="Right">→</button>
-        <button type="button" data-send="|">|</button>
-        <button type="button" data-send="/">/</button>
-        <button type="button" data-send="-">-</button>
-        <button type="button" data-send="~">~</button>
       </div>
     </section>
   </div>
 
-  <script src="vendor/xterm.js"></script>
-  <script src="vendor/addon-fit.js"></script>
-  <script src="avatar.js"></script>
   <script src="names.js"></script>
   <script src="remote.js"></script>
 </body>

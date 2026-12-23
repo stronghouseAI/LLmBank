@@ -15,6 +15,7 @@ from importlib import resources
 
 import httpx
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, WebSocket
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -84,6 +85,7 @@ def create_remote_app(
     app.add_exception_handler(ApiError, _app_error)
     app.add_exception_handler(httpx.HTTPError, _app_error)
     app.middleware("http")(_add_security_headers)
+    app.add_middleware(GZipMiddleware, minimum_size=1000)  # phones on slow links
     app.include_router(public)
     app.include_router(private)
     app.add_api_websocket_route("/remote/terminal", terminal)

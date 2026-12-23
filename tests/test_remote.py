@@ -182,3 +182,8 @@ def test_answer_is_only_for_the_signed_in(client, tmp_path):
     assert client.get("/remote/api/answer").status_code == 401
     sign_in(client)
     assert client.get("/remote/api/answer").json() == {"text": "an answer"}
+
+
+def test_the_terminal_code_is_sent_compressed(client):
+    response = client.get("/vendor/xterm.js", headers={"Accept-Encoding": "gzip"})
+    assert response.headers["content-encoding"] == "gzip"
