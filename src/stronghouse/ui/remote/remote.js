@@ -217,12 +217,14 @@ $("#answer").onclick = async () => {
   let note = "";
   try {
     text = (await api("/answer")).text;
-    if (!text) note = "No answer yet. Ask something with shai chat or shai ask.";
+    if (!text) note = "No reply saved yet.\n\nA reply is saved when the model finishes an answer in shai chat or shai ask. "
+      + "Thinking on its own is not saved. A chat opened before an update cannot save: /exit and start it again.";
   } catch (error) {
     note = error.message;
   }
-  $("#answer-text").textContent = text;
-  $("#answer-note").textContent = note;
+  // With no reply, the message goes where the reply would be: the small note is easy to miss.
+  $("#answer-text").textContent = text || note;
+  $("#answer-note").textContent = text ? note : "";
   $("#answer-copy").disabled = $("#answer-save").disabled = !text;
   $("#answer-view").hidden = false;
 };
