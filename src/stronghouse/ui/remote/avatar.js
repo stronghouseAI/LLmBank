@@ -2,7 +2,7 @@
 "use strict";
 
 const COLUMNS = 24;
-const ROWS = 16;
+const ROWS = 24;
 const CELL = 12;
 const GAP = 2;
 
@@ -16,6 +16,32 @@ const MOODS = {
 };
 const TAP_SECONDS = 1.4;
 const TAP_CELLS_PER_SECOND = 18;
+const HOLES = 16; // square patches of pure black, always moving somewhere else
+const HOLE_MAX_CELLS = 5;
+const FLICKER = 0.45; // how far a pixel may stray from its wave, 0..1
+
+let holes = [];
+
+// A patch of black at a random place, with its own size and short life.
+function newHole(now) {
+  const size = 1 + Math.floor(Math.random() * HOLE_MAX_CELLS);
+  return {
+    x: Math.floor(Math.random() * (COLUMNS - size + 1)),
+    y: Math.floor(Math.random() * (ROWS - size + 1)),
+    size,
+    until: now + 0.3 + Math.random() * 1.8,
+  };
+}
+
+function inHole(x, y) {
+  return holes.some((h) => x >= h.x && x < h.x + h.size && y >= h.y && y < h.y + h.size);
+}
+
+// A repeatable 0..1 "dice roll" for a cell at a moment.
+function noise(x, y, step) {
+  const value = Math.sin(x * 127.1 + y * 311.7 + step * 74.7) * 43758.5453;
+  return value - Math.floor(value);
+}
 
 // Ripples started by taps and button presses: {x, y, born} in cells and seconds.
 let taps = [];
@@ -56,10 +82,22 @@ function drawMatrix(canvas, mood, time) {
   const now = performance.now() / 1000;
   taps = taps.filter((tap) => now - tap.born < TAP_SECONDS);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+  // time is 0 when the phone asks for reduced motion: then the holes stay put.
+  if (holes.length !== HOLES) holes = Array.from({ length: HOLES }, () => newHole(now));
+  if (time) holes = holes.map((hole) => (hole.until > now ? hole : newHole(now)));
   for (let y = 0; y < ROWS; y += 1) {
     for (let x = 0; x < COLUMNS; x += 1) {
-      const height = waveHeight(mood, x, y, time * look.speed) ** 2;
       const tap = tapLight(x, y, now);
+      if (inHole(x, y) && !tap) {
+        ctx.fillStyle = "#000";
+        ctx.fillRect(x * CELL, y * CELL, CELL, CELL);
+        continue;
+      }
+      // Each pixel flickers on its own beat, faster in livelier moods.
+      const step = Math.floor(time * (1 + look.speed * 4) + noise(x, y, 0));
+      const jitter = (noise(x, y, step) - 0.5) * 2 * FLICKER;
+      const wave = waveHeight(mood, x, y, time * look.speed) + jitter;
+      const height = Math.min(Math.max(wave, 0), 1) ** 2;
       const light = look.low + (look.high - look.low) * height + 30 * tap;
       ctx.fillStyle = `hsl(${look.hue + 30 * height + 60 * tap} ${look.sat}% ${light}%)`;
       ctx.fillRect(x * CELL + GAP / 2, y * CELL + GAP / 2, CELL - GAP, CELL - GAP);
