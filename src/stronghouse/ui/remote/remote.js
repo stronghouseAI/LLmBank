@@ -171,13 +171,29 @@ function closeTerminal() {
   if (socket) { socket.onclose = null; socket.close(); socket = null; }
 }
 
+// Mask the send box while the terminal is asking for a password.
+function hideIfSecret() {
+  const buffer = term.buffer.active;
+  const line = buffer.getLine(buffer.baseY + buffer.cursorY)?.translateToString(true) ?? "";
+  $("#line-text").type = /(password|passphrase).*:\s*$/i.test(line) ? "password" : "text";
+}
+
+// Phone keyboards can garble keys typed straight into a terminal; a normal text box
+// is sent exactly as it reads.
+$("#line").onsubmit = (event) => {
+  event.preventDefault();
+  send({ input: `${$("#line-text").value}\r` });
+  $("#line-text").value = "";
+  $("#line-text").focus();
+};
+
 function connectTerminal() {
   closeTerminal();
   term.reset();
   socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/remote/terminal`);
   socket.binaryType = "arraybuffer";
   socket.onopen = resize;
-  socket.onmessage = (event) => term.write(new Uint8Array(event.data));
+  socket.onmessage = (event) => term.write(new Uint8Array(event.data), hideIfSecret);
   socket.onclose = (event) => {
     if (event.code === 4401) return showLogin();
     const why = event.code === 4429 ? "too many terminals open" : "session ended";
