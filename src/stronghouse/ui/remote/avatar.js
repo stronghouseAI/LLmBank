@@ -4,7 +4,7 @@
 const COLUMNS = 24;
 const ROWS = 24;
 const CELL = 12;
-const GAP = 2;
+const EDGE_FADE_CELLS = 6; // the water dissolves into the black page
 
 // How the sea looks in each mood. `hues` is how much of the colour wheel it drifts
 // through from `hue`; `crest` is the brightest a pixel gets; `speed` sets the swell.
@@ -51,6 +51,13 @@ function seaColour(x, y, t) {
   return drift - Math.floor(drift);
 }
 
+// 0 at the rim, 1 well inside, eased so no square outline shows.
+function edgeFade(x, y) {
+  const toEdge = Math.min(x + 0.5, y + 0.5, COLUMNS - x - 0.5, ROWS - y - 0.5);
+  const inside = Math.min(toEdge / EDGE_FADE_CELLS, 1);
+  return inside * inside * (3 - 2 * inside);
+}
+
 function drawMatrix(canvas, mood, time) {
   const ctx = canvas.getContext("2d");
   const look = MOODS[mood];
@@ -63,10 +70,10 @@ function drawMatrix(canvas, mood, time) {
     for (let x = 0; x < COLUMNS; x += 1) {
       const height = seaHeight(x, y, t);
       const tap = tapLight(x, y, now);
-      const light = look.crest * height ** 2.2 + 30 * tap;
+      const light = (look.crest * height ** 2.2 + 30 * tap) * edgeFade(x, y);
       const hue = look.hue + look.hues * seaColour(x, y, t) + 40 * height + 60 * tap;
       ctx.fillStyle = `hsl(${hue % 360} ${look.sat}% ${light}%)`;
-      ctx.fillRect(x * CELL + GAP / 2, y * CELL + GAP / 2, CELL - GAP, CELL - GAP);
+      ctx.fillRect(x * CELL, y * CELL, CELL, CELL);
     }
   }
 }

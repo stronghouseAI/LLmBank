@@ -1,5 +1,5 @@
 :root {
-  --bg: #14121f; --surface: #221f33; --border: #3a3555; --text: #f2efe4;
+  --bg: #000000; --surface: #221f33; --border: #3a3555; --text: #f2efe4;
   --muted: #9d98b8; --accent: #ffb347; --accent-text: #23170a; --danger: #ff6b6b;
   --mono: ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", Menlo, monospace;
 }
