@@ -66,6 +66,57 @@ Run `shai --help` or `shai <command> --help` for every option. Inside the repo u
 `uv run shai ...`; to have `shai` everywhere, install it once with
 `uv tool install --editable .` from the repo folder.
 
+## Phone remote (`shai remote`)
+
+Run StronghouseAI from your phone: a pixel house that shows whether a model is awake,
+buttons to load, unload and speed-test models, and a real SSH terminal.
+
+**On the server, once:**
+
+```bash
+sudo apt install openssh-server tmux     # Arch: sudo pacman -S openssh tmux
+sudo systemctl enable --now ssh          # Arch: sshd
+uv tool install --editable .             # so `shai` works inside the SSH session
+```
+
+Install [Tailscale](https://tailscale.com/download) on the server and the phone, signed
+in to the same account. Then:
+
+```bash
+shai remote                              # prints the sign-in token; leave it running
+tailscale serve --bg 8770                # prints your private https://... address
+```
+
+Open that address on the phone, paste the token, then use the browser menu's
+**Add to Home screen**. Never use `tailscale funnel` for this: that would put it on the
+public internet.
+
+The Terminal tab logs in over SSH (your usual password or key). With `tmux` installed
+the session survives a locked phone. `shai remote --new-token` signs every phone out
+(restart the running remote afterwards).
+
+To keep it running after reboots, save this as `~/.config/systemd/user/shai-remote.service`:
+
+```ini
+[Unit]
+Description=StronghouseAI phone remote
+
+[Service]
+ExecStart=%h/.local/bin/shai remote
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+```
+
+```bash
+systemctl --user enable --now shai-remote
+sudo loginctl enable-linger "$USER"
+```
+
+A service does not read `~/.bashrc`, so put any `STRONGHOUSE_` settings you use there
+into the unit as `Environment=NAME=value` lines.
+
 ## Install (Arch / Omarchy, NVIDIA laptop)
 
 ```bash
@@ -206,6 +257,8 @@ All settings are environment variables (defined in one place, `src/stronghouse/c
 | `STRONGHOUSE_GPU_GBPS` / `_RAM_GBPS` / `_DISK_GBPS` | picked per machine | Memory speeds for speed estimates. Unset, the GPU speed comes from the card (180 GB/s RTX 4060 Laptop, 250 GB/s RX 9060 XT), RAM is 40 GB/s, and the disk speed from the vault's drive (2 NVMe, 0.45 SATA SSD, 0.1 hard disk). |
 | `STRONGHOUSE_JOBS_DIR` | `<data dir>/jobs` | Where job answers are saved. |
 | `STRONGHOUSE_NOTIFY` | `1` | Set to `0` to turn off desktop notifications for jobs. |
+| `STRONGHOUSE_REMOTE_PORT` / `STRONGHOUSE_REMOTE_HOST` | `8770` / `127.0.0.1` | Where `shai remote` listens. |
+| `STRONGHOUSE_REMOTE_SSH` / `STRONGHOUSE_REMOTE_SSH_PORT` | `localhost` / `22` | Where the remote's Terminal tab connects (`user@host`). |
 | `HF_TOKEN` | unset | Hugging Face token for gated models. Never logged. |
 
 Example: `STRONGHOUSE_ARCHIVE_DIR=/run/media/$USER/models uv run stronghouse`

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#14121f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>LLM House</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="stylesheet" href="vendor/xterm.css">
+  <link rel="stylesheet" href="remote.css">
+</head>
+<body>
+  <form id="login" class="screen" hidden>
+    <h1>LLM House</h1>
+    <p>Paste the token that <code>shai remote</code> printed.</p>
+    <input id="token" type="password" autocomplete="current-password" placeholder="Sign-in token" required>
+    <button type="submit" class="primary">Sign in</button>
+    <p id="login-error" class="error" role="alert"></p>
+  </form>
+
+  <div id="main" hidden>
+    <nav>
+      <button type="button" id="tab-home" class="tab active">House</button>
+      <button type="button" id="tab-term" class="tab">Terminal</button>
+    </nav>
+
+    <section id="home" class="screen">
+      <canvas id="avatar" width="24" height="24" role="img" aria-label="House avatar"></canvas>
+      <p id="mood" aria-live="polite">Knocking on the door…</p>
+      <p id="machine" class="muted"></p>
+      <button type="button" id="wake" class="primary" hidden>Wake the house</button>
+      <p id="notice" class="notice" role="status"></p>
+
+      <div id="controls" hidden>
+        <label for="model">Model</label>
+        <select id="model"></select>
+        <details>
+          <summary>Options</summary>
+          <label for="ctx">Context length</label>
+          <select id="ctx">
+            <option value="4096">4k</option>
+            <option value="8192" selected>8k</option>
+            <option value="16384">16k</option>
+            <option value="32768">32k</option>
+            <option value="65536">64k</option>
+          </select>
+          <label for="kv">KV cache</label>
+          <select id="kv">
+            <option value="f16">f16 (default)</option>
+            <option value="q8_0">q8_0 (half the memory)</option>
+          </select>
+          <label for="ngl">Layers on GPU (blank = auto)</label>
+          <input id="ngl" type="number" min="0" inputmode="numeric">
+          <label for="moe">Expert blocks on CPU (blank = auto)</label>
+          <input id="moe" type="number" min="0" inputmode="numeric">
+        </details>
+        <div class="row">
+          <button type="button" id="load" class="primary">Load model</button>
+          <button type="button" id="unload">Unload</button>
+        </div>
+        <div class="row">
+          <button type="button" id="check">Will it fit?</button>
+          <button type="button" id="bench">Speed test</button>
+          <button type="button" id="rescan">Rescan</button>
+        </div>
+      </div>
+      <button type="button" id="logout" class="link">Sign out</button>
+    </section>
+
+    <section id="term" hidden>
+      <div id="quick" class="keys">
+        <button type="button" data-send="shai status&#13;">status</button>
+        <button type="button" data-send="shai vault ls&#13;">vault ls</button>
+        <button type="button" data-send="shai chat&#13;">chat</button>
+        <button type="button" data-send="shai logs --problems&#13;">problems</button>
+        <button type="button" id="reconnect">reconnect</button>
+      </div>
+      <div id="screen"></div>
+      <div id="keys" class="keys">
+        <button type="button" data-key="esc">Esc</button>
+        <button type="button" data-key="tab">Tab</button>
+        <button type="button" id="ctrl" aria-pressed="false">Ctrl</button>
+        <button type="button" data-key="left" aria-label="Left">←</button>
+        <button type="button" data-key="up" aria-label="Up">↑</button>
+        <button type="button" data-key="down" aria-label="Down">↓</button>
+        <button type="button" data-key="right" aria-label="Right">→</button>
+        <button type="button" data-send="|">|</button>
+        <button type="button" data-send="/">/</button>
+        <button type="button" data-send="-">-</button>
+        <button type="button" data-send="~">~</button>
+      </div>
+    </section>
+  </div>
+
+  <script src="vendor/xterm.js"></script>
+  <script src="vendor/addon-fit.js"></script>
+  <script src="avatar.js"></script>
+  <script src="remote.js"></script>
+</body>
+</html>

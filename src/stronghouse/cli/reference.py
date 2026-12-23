@@ -103,6 +103,8 @@ SECTIONS: list[tuple[str, list[tuple[str, str]]]] = [
             ("status", "Engine state, loaded model and its plan, GPU and memory"),
             ("system", "GPU, memory and CPU"),
             ("serve", "Open the web UI, starting the app here if it is not running"),
+            ("remote", "Phone remote: switch models and open an SSH terminal"),
+            ("  --new-token", "Replace the sign-in token (signs phones out)"),
             ("stop", "Stop the background app (also unloads the model)"),
             ("logs [LOG]", "All logs with secrets hidden, ready to paste to Claude"),
             ("  --lines N / --problems", "Last N lines (default 200) / only warnings and errors"),

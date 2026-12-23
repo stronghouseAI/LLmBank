@@ -826,6 +826,10 @@ def _add_system(commands: argparse._SubParsersAction) -> None:
     )
     logs.add_argument("--lines", type=int, default=200, help="last N lines (default 200)")
     logs.add_argument("--problems", action="store_true", help="only warnings and errors")
+    remote = commands.add_parser("remote", help="phone remote: models and SSH terminal")
+    remote.add_argument(
+        "--new-token", action="store_true", help="replace the sign-in token (signs phones out)"
+    )
     serve = commands.add_parser("serve", help="open the web UI (starts the app if needed)")
     serve.add_argument("--no-browser", action="store_true")
 
@@ -895,6 +899,11 @@ def run(argv: list[str], settings: Settings, api: ApiClient | None = None) -> in
         from stronghouse.__main__ import serve
 
         serve(no_browser=args.no_browser)
+        return 0
+    if args.command == "remote":
+        from stronghouse.remote import serve_remote
+
+        serve_remote(settings, new_token=args.new_token)
         return 0
     if args.command == "logs":
         print(logs_text(settings, args.source, args.lines, args.problems))
