@@ -63,6 +63,7 @@ SECTIONS: list[tuple[str, list[tuple[str, str]]]] = [
         "CHAT  with the loaded model",
         [
             ("chat [MESSAGE]", "Talk back and forth. /clear starts over, /exit or Ctrl+D quits"),
+            ("  /think, /think on, /think off", "Inside chat: turn thinking on or off"),
             ("  /web, /web on, /web off", "Inside chat: turn internet access on or off"),
             ("  /files, /files on, /files off", "Inside chat: turn file reading on or off"),
             ('ask "QUESTION"', "One question, one answer"),

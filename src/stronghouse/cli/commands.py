@@ -18,7 +18,7 @@ import json
 import sys
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from stronghouse import __version__
@@ -306,6 +306,11 @@ def chat(api: ApiClient, args: argparse.Namespace) -> None:
             _print_chat_intro(options)
             print(paint("Started a new conversation.", "dim"))
             continue
+        if text.split()[:1] == ["/think"]:
+            options.think = _switch(text, options.think)
+            state = "on" if options.think else "off: quicker, shorter replies"
+            print(paint(f"Thinking is {state}.", "dim"))
+            continue
         if text.split()[:1] == ["/web"]:
             options.web = _switch(text, options.web)
             print(paint(_web_state_text(options.web), "dim"))
@@ -479,7 +484,20 @@ def _stream_reply(
     print()
     if options.debug:
         _print_debug_calls(tool_calls.calls())
+    if not answer and not tool_calls.calls():
+        if thought_words and options.think:
+            # Long thinking can use up the whole context and leave no room to answer.
+            print(paint(_ONLY_THOUGHT_NOTE, "yellow"))
+            return _stream_reply(api, messages, replace(options, think=False), offer_tools)
+        print(paint(_NO_ANSWER_NOTE, "yellow"))
     return answer, tool_calls.calls()
+
+
+_ONLY_THOUGHT_NOTE = (
+    "The model used up its reply on thinking. Asking again without thinking "
+    "(/think off keeps it off)."
+)
+_NO_ANSWER_NOTE = "No answer came back. Try /clear, or load the model with more --ctx."
 
 
 def _print_debug_prompt(api: ApiClient, body: dict) -> None:

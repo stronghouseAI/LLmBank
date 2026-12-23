@@ -611,3 +611,20 @@ def test_clear_wipes_a_terminal_but_not_a_pipe(shai, monkeypatch, is_terminal):
     code, out = run("chat", answers=["/clear", "/exit"])
     assert code == 0 and "Started a new conversation" in out
     assert ("\033[2J\033[3J" in out) is is_terminal
+
+
+def test_a_reply_that_is_all_thinking_is_asked_again_without_it(shai):
+    run, services = shai
+    run("load", "qwen3")
+    services.engine.replies = [({"reasoning_content": "round and round"},), ({"content": "Done."},)]
+    code, out = run("ask", "three", "commands")
+    assert code == 0 and "used up its reply on thinking" in out and "Done." in out
+    assert services.engine.chat_bodies[-1]["chat_template_kwargs"] == {"enable_thinking": False}
+
+
+def test_think_off_inside_chat(shai):
+    run, services = shai
+    run("load", "qwen3")
+    code, out = run("chat", answers=["/think off", "hi", "/exit"])
+    assert code == 0 and "Thinking is off" in out
+    assert services.engine.chat_bodies[-1]["chat_template_kwargs"] == {"enable_thinking": False}
