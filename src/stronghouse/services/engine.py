@@ -26,7 +26,6 @@ from stronghouse.core.engine_problems import (
     unsupported_flags,
 )
 from stronghouse.core.launch_args import build_server_args
-from stronghouse.core.load_progress import load_fraction
 from stronghouse.core.models import LaunchPlan
 from stronghouse.services import processes
 
@@ -62,8 +61,6 @@ class EngineStatus:
     log_tail: list[str]
     # Why the engine stopped, in plain words, when the log says (crashed only).
     problem: str | None = None
-    # 0..1 while loading; None if unknown (an older llama.cpp does not report it).
-    progress: float | None = None
 
 
 @dataclass(frozen=True)
@@ -241,21 +238,7 @@ class EngineController:
         state = self._state(process)
         tail = self._log_tail()
         problem = diagnose_engine_log(tail) if state is EngineState.CRASHED else None
-        progress = self._load_progress() if state is EngineState.LOADING else None
-        return EngineStatus(state, *snapshot, log_tail=tail, problem=problem, progress=progress)
-
-    def _load_progress(self) -> float | None:
-        """llama-server sends each new listener its latest event, so read one and leave."""
-        try:
-            with self._http.stream("GET", f"{self.base_url}/models/sse", timeout=1.0) as events:
-                if events.status_code != httpx.codes.OK:
-                    return None
-                for line in events.iter_lines():
-                    if line:
-                        return load_fraction(line)
-        except httpx.HTTPError:
-            return None
-        return None
+        return EngineStatus(state, *snapshot, log_tail=tail, problem=problem)
 
     def benchmark(self) -> BenchmarkResult:
         """Generate a fixed number of tokens and report llama-server's own timings."""

@@ -3,11 +3,9 @@
 
 const $ = (selector) => document.querySelector(selector);
 const POLL_MS = 4000;
-const LOADING_POLL_MS = 1000; // often enough for the percentage to move
 const KEYS = { esc: "\x1b", tab: "\t", up: "\x1b[A", down: "\x1b[B", right: "\x1b[C", left: "\x1b[D" };
 
 let mood = "offline";
-let loaded = null; // 0..1 while a model loads
 let busy = false;
 let modelList = "";
 
@@ -37,10 +35,7 @@ const gb = (bytes) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 
 function describe(engine) {
   if (engine.state === "ready") return ["ready", `Awake: ${shortName(engine.model_path)}`];
-  if (engine.state === "loading") {
-    const percent = engine.progress == null ? "" : ` ${Math.floor(engine.progress * 100)}%`;
-    return ["loading", `Waking up ${shortName(engine.model_path)}…${percent}`];
-  }
+  if (engine.state === "loading") return ["loading", `Waking up ${shortName(engine.model_path)}…`];
   if (engine.state === "crashed") return ["crashed", engine.problem || "The engine crashed. See Terminal → problems."];
   return ["asleep", "Sleeping. No model loaded."];
 }
@@ -73,7 +68,6 @@ async function refresh() {
     return;
   }
   [mood, $("#mood").textContent] = describe(state.engine);
-  loaded = state.engine.progress ?? null;
   const hw = state.hardware;
   $("#machine").textContent = (hw.gpu_name ? `${hw.gpu_name}: ${gb(hw.gpu_free_bytes)} free · ` : "")
     + `RAM ${gb(hw.ram_available_bytes)} free`;
@@ -265,11 +259,7 @@ document.querySelectorAll("[data-key], [data-send]").forEach((button) => {
   button.onclick = () => { type(button.dataset.send ?? KEYS[button.dataset.key]); term.focus(); };
 });
 
-async function poll() {
-  await refresh().catch(() => {});
-  setTimeout(poll, mood === "loading" ? LOADING_POLL_MS : POLL_MS);
-}
-setTimeout(poll, POLL_MS);
+setInterval(refresh, POLL_MS);
 $("#avatar").onpointerdown = (event) => {
   const box = event.target.getBoundingClientRect();
   pulse((event.clientX - box.left) / box.width * COLUMNS, (event.clientY - box.top) / box.height * ROWS);
@@ -278,7 +268,7 @@ $("#avatar").onpointerdown = (event) => {
 // The browser stops calling this while the app is in the background, so it costs nothing then.
 const stillness = matchMedia("(prefers-reduced-motion: reduce)");
 function animate(millis) {
-  drawMatrix($("#avatar"), mood, stillness.matches ? 0 : millis / 1000, loaded);
+  drawMatrix($("#avatar"), mood, stillness.matches ? 0 : millis / 1000);
   requestAnimationFrame(animate);
 }
 requestAnimationFrame(animate);

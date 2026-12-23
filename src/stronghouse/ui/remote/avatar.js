@@ -50,8 +50,7 @@ function waveHeight(mood, x, y, time) {
   return 0.5 + 0.5 * Math.sin(distance * 0.9 - turn); // rings from the middle
 }
 
-// `loaded` (0..1, or null) fills the matrix from the left while a model loads.
-function drawMatrix(canvas, mood, time, loaded = null) {
+function drawMatrix(canvas, mood, time) {
   const ctx = canvas.getContext("2d");
   const look = MOODS[mood];
   const now = performance.now() / 1000;
@@ -61,8 +60,7 @@ function drawMatrix(canvas, mood, time, loaded = null) {
     for (let x = 0; x < COLUMNS; x += 1) {
       const height = waveHeight(mood, x, y, time * look.speed) ** 2;
       const tap = tapLight(x, y, now);
-      const waiting = mood === "loading" && loaded !== null && x >= loaded * COLUMNS;
-      const light = (waiting ? look.low * 0.6 : look.low + (look.high - look.low) * height) + 30 * tap;
+      const light = look.low + (look.high - look.low) * height + 30 * tap;
       ctx.fillStyle = `hsl(${look.hue + 30 * height + 60 * tap} ${look.sat}% ${light}%)`;
       ctx.fillRect(x * CELL + GAP / 2, y * CELL + GAP / 2, CELL - GAP, CELL - GAP);
     }
