@@ -32,11 +32,10 @@ function showMain() {
 }
 
 const gb = (bytes) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
-const fileName = (path) => (path || "").split("/").pop();
 
 function describe(engine) {
-  if (engine.state === "ready") return ["ready", `Awake: ${fileName(engine.model_path)}`];
-  if (engine.state === "loading") return ["loading", `Waking up ${fileName(engine.model_path)}…`];
+  if (engine.state === "ready") return ["ready", `Awake: ${shortName(engine.model_path)}`];
+  if (engine.state === "loading") return ["loading", `Waking up ${shortName(engine.model_path)}…`];
   if (engine.state === "crashed") return ["crashed", engine.problem || "The engine crashed. See Terminal → problems."];
   return ["asleep", "Sleeping. No model loaded."];
 }
@@ -46,7 +45,7 @@ function fillModels(models) {
   if (signature === modelList) return; // rebuilding would close an open picker
   modelList = signature;
   const chosen = $("#model").value;
-  $("#model").replaceChildren(...models.map((m) => new Option(`${m.filename} (${gb(m.size_bytes)})`, m.id)));
+  $("#model").replaceChildren(...models.map((m) => new Option(`${shortName(m.filename)} (${gb(m.size_bytes)})`, m.id)));
   if (models.some((m) => String(m.id) === chosen)) $("#model").value = chosen;
 }
 
@@ -72,9 +71,10 @@ async function refresh() {
   const hw = state.hardware;
   $("#machine").textContent = (hw.gpu_name ? `${hw.gpu_name}: ${gb(hw.gpu_free_bytes)} free · ` : "")
     + `RAM ${gb(hw.ram_available_bytes)} free`;
-  fillModels(state.models);
-  $("#load").disabled = $("#check").disabled = busy || state.models.length === 0;
-  if (state.models.length === 0) $("#notice").textContent = "No models in the vault yet. Use `shai get` in the Terminal.";
+  const models = loadableModels(state.models);
+  fillModels(models);
+  $("#load").disabled = $("#check").disabled = busy || models.length === 0;
+  if (models.length === 0) $("#notice").textContent = "No models in the vault yet. Use `shai get` in the Terminal.";
 }
 
 // Run one button's action, showing what happened and blocking double taps.
