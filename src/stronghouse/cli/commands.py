@@ -128,7 +128,11 @@ def vault_load(api: ApiClient, args: argparse.Namespace) -> None:
             print("\n" + paint("The engine stopped while loading. Last log lines:", "red"))
             print("\n".join(status["log_tail"][-10:]))
             raise SystemExit(1)
-        print(".", end="", flush=True)
+        if status.get("progress") is None:
+            print(".", end="", flush=True)
+        else:
+            print(f"\r{paint('Loading', 'yellow')} {int(status['progress'] * 100)}%  ", end="")
+            sys.stdout.flush()
         time.sleep(POLL_SECONDS)
     raise ApiError("Still loading after 10 minutes. Check: shai status")
 
