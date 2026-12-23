@@ -2,6 +2,7 @@
 
 import json
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -600,3 +601,13 @@ def test_ask_keeps_the_answer_for_the_phone(shai, tmp_path):
     saved = tmp_path / "last-answer.md"
     assert saved.read_text(encoding="utf-8").startswith("> hello there\n\n")
     assert saved.stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize("is_terminal", [True, False])
+def test_clear_wipes_a_terminal_but_not_a_pipe(shai, monkeypatch, is_terminal):
+    run, _ = shai
+    run("load", "qwen3")
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: is_terminal)
+    code, out = run("chat", answers=["/clear", "/exit"])
+    assert code == 0 and "Started a new conversation" in out
+    assert ("\033[2J\033[3J" in out) is is_terminal

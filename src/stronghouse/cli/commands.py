@@ -285,9 +285,7 @@ def ask(api: ApiClient, args: argparse.Namespace) -> None:
 
 def chat(api: ApiClient, args: argparse.Namespace) -> None:
     options = ChatOptions.from_args(args)
-    print(paint("Chat with the loaded model. /clear starts over, /exit or Ctrl+D quits.", "dim"))
-    print(paint(_web_state_text(options.web), "dim"))
-    print(paint(_files_state_text(options.files), "dim"))
+    _print_chat_intro(options)
     messages: list[dict] = []
     first = " ".join(args.prompt).strip()  # `shai chat how are you` opens with that message
     while True:
@@ -304,6 +302,8 @@ def chat(api: ApiClient, args: argparse.Namespace) -> None:
             return
         if text == "/clear":
             messages.clear()
+            _clear_screen()
+            _print_chat_intro(options)
             print(paint("Started a new conversation.", "dim"))
             continue
         if text.split()[:1] == ["/web"]:
@@ -320,6 +320,18 @@ def chat(api: ApiClient, args: argparse.Namespace) -> None:
         reply = _answer(api, messages, options)
         messages.append({"role": "assistant", "content": reply})
         save_last_answer(args.last_answer_path, text, reply)
+
+
+def _print_chat_intro(options: ChatOptions) -> None:
+    print(paint("Chat with the loaded model. /clear starts over, /exit or Ctrl+D quits.", "dim"))
+    print(paint(_web_state_text(options.web), "dim"))
+    print(paint(_files_state_text(options.files), "dim"))
+
+
+def _clear_screen() -> None:
+    """Wipe the screen and the scrollback above it. Does nothing when output is piped."""
+    if sys.stdout.isatty():
+        print("\033[H\033[2J\033[3J", end="", flush=True)
 
 
 def _switch(command: str, current: bool) -> bool:
