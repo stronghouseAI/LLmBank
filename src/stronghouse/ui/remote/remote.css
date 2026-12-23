@@ -26,6 +26,7 @@ input, select, button {
 input, select { width: 100%; }
 button:disabled { opacity: .5; }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: bold; }
+button.danger { border-color: var(--danger); color: var(--danger); }
 button.link { background: none; border: 0; color: var(--muted); margin-top: 24px; font-size: 13px; }
 details { margin-top: 12px; }
 summary { color: var(--muted); min-height: 32px; }

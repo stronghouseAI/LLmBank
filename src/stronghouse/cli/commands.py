@@ -295,6 +295,10 @@ def chat(api: ApiClient, args: argparse.Namespace) -> None:
                 print(paint("you> ", "brass") + text)
             else:
                 text = prompting.prompt_user(paint("you> ", "brass")).strip()
+        except KeyboardInterrupt:
+            # Ctrl+C stops a reply; one that arrives too late must not end the chat.
+            print()
+            continue
         except EOFError:
             print()
             return
@@ -328,7 +332,12 @@ def chat(api: ApiClient, args: argparse.Namespace) -> None:
 
 
 def _print_chat_intro(options: ChatOptions) -> None:
-    print(paint("Chat with the loaded model. /clear starts over, /exit or Ctrl+D quits.", "dim"))
+    print(
+        paint(
+            "Chat with the loaded model. Ctrl+C stops a reply, /clear starts over, /exit quits.",
+            "dim",
+        )
+    )
     print(paint(_web_state_text(options.web), "dim"))
     print(paint(_files_state_text(options.files), "dim"))
 

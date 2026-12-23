@@ -628,3 +628,19 @@ def test_think_off_inside_chat(shai):
     code, out = run("chat", answers=["/think off", "hi", "/exit"])
     assert code == 0 and "Thinking is off" in out
     assert services.engine.chat_bodies[-1]["chat_template_kwargs"] == {"enable_thinking": False}
+
+
+def test_ctrl_c_at_the_prompt_keeps_the_chat_open(shai, monkeypatch):
+    run, _ = shai
+    run("load", "qwen3")
+    typed = iter([KeyboardInterrupt, "hello", "/exit"])
+
+    def prompt(_):
+        item = next(typed)
+        if item is KeyboardInterrupt:
+            raise item
+        return item
+
+    monkeypatch.setattr("stronghouse.cli.prompting.prompt_user", prompt)
+    code, out = run("chat")
+    assert code == 0 and "391" in out
