@@ -62,6 +62,11 @@ class Settings:
     remote_ssh_port: int = 22
 
     @property
+    def projects_dir(self) -> Path:
+        """One folder of Markdown notes per project, for `shai chat --project`."""
+        return self.data_dir / "projects"
+
+    @property
     def last_answer_path(self) -> Path:
         """The latest `shai chat` / `shai ask` reply, for the phone remote to hand over."""
         return self.data_dir / "last-answer.md"

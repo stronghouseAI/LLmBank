@@ -45,6 +45,7 @@ from stronghouse.core.chat_web import (
     is_web_tool,
 )
 from stronghouse.core.log_view import LOG_SOURCES, find_source, report_text, shorten_home
+from stronghouse.core.project_docs import project_context, select_sections
 from stronghouse.core.text_tool_calls import (
     TEXT_RESULT,
     find_text_tool_calls,
@@ -54,6 +55,7 @@ from stronghouse.core.text_tool_calls import (
 from stronghouse.services.build_info import build_id
 from stronghouse.services.last_answer import save_last_answer
 from stronghouse.services.log_files import read_all_logs, read_log
+from stronghouse.services.project_notes import list_projects, load_sections
 
 GIB = 1024**3
 POLL_SECONDS = 1.0
@@ -236,10 +238,17 @@ class ChatOptions:
     web: bool = False  # offer the internet tools; every use is asked for with y/n
     files: bool = False  # offer the read-only file tools; every use is asked for with y/n
     debug: bool = False  # print what the model is sent and its raw output
+    project: str = ""  # answer from this project's Markdown notes
+    projects_dir: Path | None = None
+    context: str = ""  # the notes chosen for the current question
 
     @classmethod
     def from_args(cls, args: argparse.Namespace) -> ChatOptions:
-        return cls(not args.no_think, args.show_thinking, args.web, args.files, args.debug)
+        options = cls(not args.no_think, args.show_thinking, args.web, args.files, args.debug)
+        options.projects_dir = args.projects_dir
+        if args.project:
+            _use_project(options, args.project)
+        return options
 
     def uses_tools(self) -> bool:
         return self.web or self.files
@@ -274,6 +283,55 @@ FILES_KIND = ToolKind(
     "/chat/files",
     "Reading…",
 )
+
+
+# Room for notes in the model's context: about half of it, at a cautious 3 characters a token.
+NOTE_CHARS_PER_CONTEXT_TOKEN = 1.5
+ASSUMED_CONTEXT = 4096
+
+
+def _use_project(options: ChatOptions, name: str) -> None:
+    """Switch to a project's notes, or off. Says what happened."""
+    if name == "off":
+        options.project = ""
+        print(paint("Project notes are off.", "dim"))
+        return
+    sections = load_sections(options.projects_dir, name)
+    if not sections:
+        options.project = ""
+        print(paint(f'No notes for "{name}".', "red"))
+        _print_projects(options.projects_dir)
+        return
+    options.project = name
+    files = len({section.file for section in sections})
+    print(paint(f"Project {name}: {files} note file(s). /project off stops using them.", "dim"))
+
+
+def _print_projects(root: Path) -> None:
+    names = list_projects(root)
+    print(paint("Projects: " + (", ".join(names) if names else "none yet"), "dim"))
+    print(paint(f"A project is a folder of .md files in {root}", "dim"))
+
+
+def _with_notes(api: ApiClient, messages: list[dict], options: ChatOptions) -> ChatOptions:
+    """Pick the notes for the latest question (and the one before, for follow-ups)."""
+    if not options.project:
+        return options
+    sections = load_sections(options.projects_dir, options.project)
+    if not sections:
+        print(paint(f'No notes left in "{options.project}".', "yellow"))
+        return options
+    plan = api.get("/engine").get("plan") or {}
+    budget = int((plan.get("context_size") or ASSUMED_CONTEXT) * NOTE_CHARS_PER_CONTEXT_TOKEN)
+    asked = [m["content"] for m in messages if m["role"] == "user"][-2:]
+    chosen = select_sections(sections, " ".join(asked), budget)
+    files = ", ".join(dict.fromkeys(section.file for section in chosen))
+    print(paint(f"notes: {len(chosen)} of {len(sections)} sections ({files})", "dim"))
+    return replace(options, context=project_context(options.project, chosen))
+
+
+def projects(api: ApiClient, args: argparse.Namespace) -> None:
+    _print_projects(args.projects_dir)
 
 
 def ask(api: ApiClient, args: argparse.Namespace) -> None:
@@ -314,6 +372,10 @@ def chat(api: ApiClient, args: argparse.Namespace) -> None:
             options.think = _switch(text, options.think)
             state = "on" if options.think else "off: quicker, shorter replies"
             print(paint(f"Thinking is {state}.", "dim"))
+            continue
+        if text.split()[:1] == ["/project"]:
+            name = text.split()[1:2]
+            _use_project(options, name[0]) if name else _print_projects(options.projects_dir)
             continue
         if text.split()[:1] == ["/web"]:
             options.web = _switch(text, options.web)
@@ -378,6 +440,7 @@ def _answer(api: ApiClient, messages: list[dict], options: ChatOptions) -> str:
     what was found. Calls written as text (models without native tool calls) are read
     too. After the step limit the tools are taken away and it must answer.
     """
+    options = _with_notes(api, messages, options)
     limit = options.step_limit()
     for step in range(limit + 1):
         offer_tools = options.uses_tools() and step < limit
@@ -456,7 +519,8 @@ def _stream_reply(
 
     Thinking shows as a counter, or dim text if asked.
     """
-    body: dict = {"messages": messages}
+    system = [{"role": "system", "content": options.context}] if options.context else []
+    body: dict = {"messages": [*system, *messages]}
     if not options.think:
         body["chat_template_kwargs"] = {"enable_thinking": False}
     if offer_tools:
@@ -849,7 +913,9 @@ def _add_chat(commands: argparse._SubParsersAction) -> None:
             action="store_true",
             help="show the exact prompt the model gets and its raw output",
         )
+        sub.add_argument("--project", help="answer from this project's .md notes")
         sub.set_defaults(handler=handler)
+    commands.add_parser("projects", help="list note projects").set_defaults(handler=projects)
 
     commands.add_parser("bench", help="speed test the loaded model").set_defaults(handler=bench)
 
@@ -956,6 +1022,7 @@ def run(argv: list[str], settings: Settings, api: ApiClient | None = None) -> in
         return 0
     try:
         args.last_answer_path = settings.last_answer_path
+        args.projects_dir = settings.projects_dir
         api = api or connect(settings)
         _warn_if_app_is_stale(api)
         args.handler(api, args)

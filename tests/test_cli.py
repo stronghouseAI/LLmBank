@@ -644,3 +644,16 @@ def test_ctrl_c_at_the_prompt_keeps_the_chat_open(shai, monkeypatch):
     monkeypatch.setattr("stronghouse.cli.prompting.prompt_user", prompt)
     code, out = run("chat")
     assert code == 0 and "391" in out
+
+
+def test_project_notes_reach_the_model(shai, tmp_path):
+    run, services = shai
+    (tmp_path / "projects" / "shop").mkdir(parents=True)
+    (tmp_path / "projects" / "shop" / "prices.md").write_text("# Prices\nA deposit is 50.\n")
+    run("load", "qwen3")
+    code, out = run("chat", answers=["/project shop", "deposit?", "/project off", "again", "/exit"])
+    assert code == 0 and "notes: 1 of 1 sections (prices.md)" in out
+    with_notes, without = services.engine.chat_bodies[-2:]
+    assert with_notes["messages"][0]["role"] == "system"
+    assert "A deposit is 50." in with_notes["messages"][0]["content"]
+    assert [m["role"] for m in without["messages"]].count("system") == 0

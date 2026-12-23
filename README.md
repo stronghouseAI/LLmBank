@@ -119,6 +119,21 @@ sudo loginctl enable-linger "$USER"
 A service does not read `~/.bashrc`, so put any `STRONGHOUSE_` settings you use there
 into the unit as `Environment=NAME=value` lines.
 
+## Project notes
+
+Give the model your own notes for one project at a time. Make a folder per project
+under `~/.local/share/stronghouse/projects/`, put `.md` files in it, then:
+
+```sh
+shai projects                  # what is there
+shai chat --project myshop     # or, inside a chat: /project myshop
+```
+
+While the notes fit in about half of the model's context they are all sent. Beyond that
+they are cut at headings and the sections sharing words with your question are sent; the
+chat shows which. The files are only read, and stay on your machine unless you also turn
+on `/web`.
+
 ## Install (Arch / Omarchy, NVIDIA laptop)
 
 ```bash
