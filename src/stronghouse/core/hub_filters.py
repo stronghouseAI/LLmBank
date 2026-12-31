@@ -184,6 +184,10 @@ def fit_limits(hardware: HardwareProfile) -> tuple[int, int]:
         reserve = gpu_reserve_bytes(hardware) + CONTEXT_ALLOWANCE_BYTES
         gpu_limit = max(0, hardware.gpu_total_bytes - reserve)
     ram_limit = max(0, hardware.ram_total_bytes - SYSTEM_RAM_ALLOWANCE_BYTES)
+    if hardware.gpu_shares_ram:
+        # Borrowed GPU memory is the same RAM, so count it once.
+        in_memory = max(0, gpu_limit - hardware.gpu_shared_total_bytes + ram_limit)
+        return min(gpu_limit, in_memory), in_memory
     return gpu_limit, gpu_limit + ram_limit
 
 

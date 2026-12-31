@@ -18,6 +18,7 @@ from pathlib import Path
 import httpx
 
 from stronghouse.config import Settings
+from stronghouse.services.processes import in_own_scope
 
 START_TIMEOUT_SECONDS = 20.0
 API_TIMEOUT = httpx.Timeout(30.0, read=600.0)  # loading and quests can take a while
@@ -122,7 +123,7 @@ def _start_background_server(settings: Settings) -> None:
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     with log_path(settings).open("ab") as log:
         process = subprocess.Popen(
-            [sys.executable, "-m", "stronghouse", "serve", "--no-browser"],
+            in_own_scope([sys.executable, "-m", "stronghouse", "serve", "--no-browser"]),
             stdout=log,
             stderr=subprocess.STDOUT,
             stdin=subprocess.DEVNULL,

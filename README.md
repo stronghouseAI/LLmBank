@@ -193,6 +193,10 @@ this llama.cpp build does not know). The app stops llama-servers left over from
 earlier runs by itself, on start and before every load. If the app itself says its
 port is in use, it prints the process holding it and the command to stop it.
 
+Built-in graphics (such as a Radeon 780M) share the system's RAM. shai counts both
+together, leaves room for the desktop, and refuses a load that would run the computer
+out of memory. A plain `shai load ID` picks the split; no extra flags are needed.
+
 ## Configuration
 
 All settings are environment variables (defined in one place, `src/stronghouse/config.py`):

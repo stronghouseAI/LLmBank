@@ -178,6 +178,8 @@ def start_engine(body: StartRequest, request: Request) -> dict:
     profile = _load_profile(request, body.model_id)
     services.engine.stop()  # free its GPU memory first, or the plan sees a full GPU
     plan = _plan_for(request, profile, body)
+    if plan.blocked:
+        raise HTTPException(409, plan.blocked)
     hardware = services.probe_hardware()
     outlook = forecast(profile, plan, hardware, entry.filename, services.memory_speeds(hardware))
     try:
@@ -413,6 +415,7 @@ def _profile_summary(profile: ModelProfile) -> dict:
         "expert_count": profile.expert_count,
         "experts_used": profile.experts_used,
         "expert_bytes": profile.total_expert_bytes,
+        "lookup_table_bytes": profile.lookup_table_bytes,
         "dense_bytes": profile.total_dense_bytes + profile.output_bytes,
         "embedding_bytes": profile.token_embedding_bytes,
         "kv_bytes_per_token_f16": profile.kv_bytes_per_token_f16,

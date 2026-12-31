@@ -116,6 +116,7 @@ def scale_profile(model: ModelProfile, factor: float) -> ModelProfile:
         dense_bytes_per_layer=[int(b * factor) for b in model.dense_bytes_per_layer],
         output_bytes=int(model.output_bytes * factor),
         token_embedding_bytes=int(model.token_embedding_bytes * factor),
+        lookup_table_bytes=int(model.lookup_table_bytes * factor),
     )
 
 

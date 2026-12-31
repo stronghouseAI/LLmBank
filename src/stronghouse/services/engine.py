@@ -21,6 +21,7 @@ import httpx
 from stronghouse.core.agents import ModelTurn, ToolCall
 from stronghouse.core.engine_problems import (
     diagnose_engine_log,
+    diagnose_exit,
     is_engine_command,
     is_leftover_engine,
     unsupported_flags,
@@ -237,7 +238,9 @@ class EngineController:
             snapshot = (self._model_path, self._plan, list(self._command))
         state = self._state(process)
         tail = self._log_tail()
-        problem = diagnose_engine_log(tail) if state is EngineState.CRASHED else None
+        problem = None
+        if state is EngineState.CRASHED and process is not None:
+            problem = diagnose_exit(process.returncode) or diagnose_engine_log(tail)
         return EngineStatus(state, *snapshot, log_tail=tail, problem=problem)
 
     def benchmark(self) -> BenchmarkResult:
@@ -304,8 +307,9 @@ class EngineController:
             yield from response.iter_bytes()
 
     def _require_ready(self) -> None:
-        if self.status().state is not EngineState.READY:
-            raise EngineError("No model is loaded and ready yet.")
+        status = self.status()
+        if status.state is not EngineState.READY:
+            raise EngineError(status.problem or "No model is loaded and ready yet.")
 
     def _state(self, process: subprocess.Popen[bytes] | None) -> EngineState:
         if process is None:
@@ -321,11 +325,11 @@ class EngineController:
     def _spawn(self, command: list[str]) -> subprocess.Popen[bytes]:
         with self._log_path.open("wb") as log_file:
             return subprocess.Popen(
-                command,
+                processes.in_own_scope(command),
                 stdout=log_file,
                 stderr=subprocess.STDOUT,
                 stdin=subprocess.DEVNULL,
-                preexec_fn=processes.die_with_parent(),
+                preexec_fn=processes.prepare_engine_process(),
             )
 
     def _pick_port(self) -> int:

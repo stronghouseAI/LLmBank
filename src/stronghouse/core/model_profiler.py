@@ -14,6 +14,7 @@ from stronghouse.core.models import ModelProfile
 _EXPERT_TENSOR = re.compile(r"^blk\.(\d+)\.ffn_\w+_exps\.")
 _BLOCK_TENSOR = re.compile(r"^blk\.(\d+)\.")
 _TOKEN_EMBEDDING = "token_embd.weight"
+_LOOKUP_TABLE = "per_layer_token_embd.weight"
 # Newer DeepSeek conversions split the latent attention weights into attn_k_b /
 # attn_v_b tensors. Only then does llama.cpp keep the small compressed (MLA) KV
 # cache; older files of the same model get a full-size KV cache.
@@ -43,6 +44,7 @@ def profile_model(metadata: Mapping[str, object], tensors: Iterable[SizedTensor]
     dense_bytes = [0] * block_count
     output_bytes = 0
     token_embedding_bytes = 0
+    lookup_table_bytes = 0
     has_mla_split = False
     for tensor in tensors:
         has_mla_split = has_mla_split or bool(_MLA_SPLIT_TENSOR.match(tensor.name))
@@ -52,6 +54,8 @@ def profile_model(metadata: Mapping[str, object], tensors: Iterable[SizedTensor]
             dense_bytes[_block_index(block_match, block_count)] += tensor.size_bytes
         elif tensor.name == _TOKEN_EMBEDDING:
             token_embedding_bytes += tensor.size_bytes
+        elif tensor.name == _LOOKUP_TABLE:
+            lookup_table_bytes += tensor.size_bytes
         else:
             output_bytes += tensor.size_bytes
 
@@ -68,6 +72,7 @@ def profile_model(metadata: Mapping[str, object], tensors: Iterable[SizedTensor]
         kv_bytes_per_token_f16=_kv_bytes_per_token(
             metadata, architecture, block_count, has_mla_split
         ),
+        lookup_table_bytes=lookup_table_bytes,
     )
 
 

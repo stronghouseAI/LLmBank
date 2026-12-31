@@ -7,6 +7,7 @@ can be tested without a GPU. The engine service calls them; the UI shows the res
 from __future__ import annotations
 
 import re
+import signal
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -52,6 +53,16 @@ _HELP_FLAG = re.compile(r"(?<![\w-])(--?[A-Za-z][\w-]*)")
 _FLAG = re.compile(r"^--?[A-Za-z]")
 # Real llama-server help always lists this; anything else is not help text to trust.
 _HELP_SANITY_FLAG = "--model"
+
+
+def diagnose_exit(return_code: int | None) -> str | None:
+    """A plain-language reason when Linux killed the engine, which leaves nothing in its log."""
+    if return_code != -signal.SIGKILL:
+        return None
+    return (
+        "Linux stopped the engine, almost always because the computer ran out of memory. "
+        "Close other programs, use a smaller context, or pick a smaller quantization."
+    )
 
 
 def diagnose_engine_log(lines: Iterable[str]) -> str | None:
