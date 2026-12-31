@@ -40,6 +40,9 @@ STOP_TIMEOUT_SECONDS = 15
 LOG_TAIL_LINES = 40
 BENCHMARK_PROMPT = "Write a short paragraph explaining how a mixture-of-experts model works."
 BENCHMARK_TOKENS = 128
+WRITE_TEXT_TEMPERATURE = 0.2  # notes and summaries should stick to the text
+# How llama-server marks the error for a request longer than the context.
+CONTEXT_FULL_TYPE = "exceed_context_size_error"
 
 
 class EngineState(StrEnum):
@@ -51,6 +54,10 @@ class EngineState(StrEnum):
 
 class EngineError(RuntimeError):
     """The engine is not running, not ready, or could not be started."""
+
+
+class ContextFullError(EngineError):
+    """The request is longer than the loaded model's context."""
 
 
 @dataclass(frozen=True)
@@ -264,16 +271,15 @@ class EngineController:
         """One non-streaming chat turn with tool definitions, for agents.
 
         Raises:
+            ContextFullError: if the messages do not fit the context.
             EngineError: if no model is ready.
             httpx.HTTPError: if the engine fails mid-request.
         """
-        self._require_ready()
         payload: dict = {"messages": messages, "temperature": temperature}
         if tools:
             payload["tools"] = tools
-        response = self._http.post(f"{self.base_url}/v1/chat/completions", json=payload)
-        response.raise_for_status()
-        message = response.json()["choices"][0]["message"]
+        choice = self._complete(payload)
+        message = choice["message"]
         calls = [
             ToolCall(
                 id=call.get("id") or f"call_{index}",
@@ -282,7 +288,30 @@ class EngineController:
             )
             for index, call in enumerate(message.get("tool_calls") or [])
         ]
-        return ModelTurn(content=message.get("content") or "", tool_calls=calls)
+        cut_off = choice.get("finish_reason") == "length"
+        return ModelTurn(message.get("content") or "", calls, cut_off)
+
+    def write_text(self, prompt: str, max_tokens: int) -> str:
+        """One plain answer without tools or thinking, for reading long texts in pieces.
+
+        Raises: as complete_chat.
+        """
+        payload = {
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": WRITE_TEXT_TEMPERATURE,
+            "max_tokens": max_tokens,
+            # Thinking would use up max_tokens before the answer starts.
+            "chat_template_kwargs": {"enable_thinking": False},
+        }
+        return self._complete(payload)["message"].get("content") or ""
+
+    def _complete(self, payload: dict) -> dict:
+        self._require_ready()
+        response = self._http.post(f"{self.base_url}/v1/chat/completions", json=payload)
+        if response.status_code == 400 and CONTEXT_FULL_TYPE in response.text:
+            raise ContextFullError("The conversation no longer fits the model's context.")
+        response.raise_for_status()
+        return response.json()["choices"][0]
 
     def render_prompt(self, payload: dict) -> str:
         """The exact text the model reads for this request, from llama-server's own

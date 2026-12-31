@@ -13,6 +13,7 @@ import json
 import logging
 import threading
 from dataclasses import dataclass, field, replace
+from functools import partial
 from pathlib import Path
 from typing import Protocol
 
@@ -37,7 +38,7 @@ from stronghouse.core.agents import (
     tool_definitions,
 )
 from stronghouse.core.save_claims import SaveClaim, correction_prompt, find_save_claims
-from stronghouse.services.engine import EngineError
+from stronghouse.services.engine import ContextFullError, EngineError
 from stronghouse.services.file_receipts import FileReceipts
 from stronghouse.services.skills import SkillError, SkillExecutor
 from stronghouse.storage.agent_store import AgentStore
@@ -49,6 +50,9 @@ MAX_PARTY_SIZE = 2
 LOG_TEXT_LIMIT = 2000
 # A correction is only worth asking for if the agent can still save and then answer.
 STEPS_NEEDED_TO_CORRECT = 2
+# What an old tool result becomes when the conversation outgrows the model's context.
+FORGOTTEN_RESULT = "[Removed to make room. Use the tool again if you still need it.]"
+PROGRESS_UPDATES = 10  # how many lines a long skill, such as a book summary, may log
 DENIED_RESULT = "The user denied this action. Do not try it again; find another way or explain."
 
 
@@ -203,8 +207,7 @@ class QuestRunner:
         if is_worker:
             live.claims = []
         for steps_left in reversed(range(max_steps_for(agent))):
-            self._stop_if_cancelled(live)
-            turn = self._model.complete_chat(messages, tools, temperature_for(agent))
+            turn = self._next_turn(live, agent, messages, tools)
             messages.append(_assistant_message(turn))
             if not turn.tool_calls:
                 self._log(live, final_kind, agent.name, turn.content)
@@ -224,6 +227,34 @@ class QuestRunner:
 
         self._log(live, StepKind.ERROR, agent.name, "Ran out of steps before finishing.")
         raise _QuestStopped
+
+    def _next_turn(
+        self, live: _LiveQuest, agent: Agent, messages: list[dict], tools: list[dict]
+    ) -> ModelTurn:
+        """The model's next reply, forgetting old tool results while they do not fit."""
+        while True:
+            self._stop_if_cancelled(live)
+            try:
+                turn = self._model.complete_chat(messages, tools, temperature_for(agent))
+            except ContextFullError:
+                if not _forget_oldest_result(messages):
+                    raise
+                continue
+            if turn.cut_off and _forget_oldest_result(messages):
+                continue
+            return turn
+
+    def _show_progress(self, live: _LiveQuest, done: int, total: int) -> None:
+        """Log a long skill's progress now and then, and stop it if the user cancelled."""
+        self._stop_if_cancelled(live)
+        if done == 0:
+            text = f"Reading {total} sections, one by one."
+        elif done * PROGRESS_UPDATES // total > (done - 1) * PROGRESS_UPDATES // total:
+            text = f"Read {done} of {total} sections."
+        else:
+            return
+        if live.quest.steps[-1].text != text:
+            self._log(live, StepKind.MESSAGE, "shai", text)
 
     def _ask_to_correct(self, live: _LiveQuest, messages: list[dict]) -> bool:
         """Tell the agent about a save it only claimed. False if there is nothing to fix."""
@@ -256,7 +287,9 @@ class QuestRunner:
             self._log(live, StepKind.APPROVAL, "you", "Approved")
 
         try:
-            result = self._skills.execute(agent.id, name, arguments)
+            result = self._skills.execute(
+                agent.id, name, arguments, on_progress=partial(self._show_progress, live)
+            )
             live.receipts.succeeded(name, arguments)
         except SkillError as error:
             live.receipts.failed(name, str(error))
@@ -299,6 +332,16 @@ class QuestRunner:
             quest = live.quest
             self._live.pop(quest.id, None)
         self._store.save_quest(quest)
+
+
+def _forget_oldest_result(messages: list[dict]) -> bool:
+    """Blank the oldest tool result, never the newest. False if none is left to blank."""
+    results = [m for m in messages if m["role"] == "tool"]
+    for message in results[:-1]:
+        if message["content"] != FORGOTTEN_RESULT:
+            message["content"] = FORGOTTEN_RESULT
+            return True
+    return False
 
 
 def _assistant_message(turn: ModelTurn) -> dict:

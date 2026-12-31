@@ -203,6 +203,7 @@ class ModelTurn:
 
     content: str
     tool_calls: list[ToolCall]
+    cut_off: bool = False  # the context filled up before the reply was finished
 
 
 AGENT_CARD_FORMAT = "stronghouse-agent"
