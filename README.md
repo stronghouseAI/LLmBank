@@ -74,8 +74,8 @@ Run `shai --help` or `shai <command> --help` for every option. Inside the repo u
 
 An agent with the book skills works on a folder of Markdown or text files, offline:
 
-- **Find passages** ranks passages by the words of your question and gives the book, part
-  and section of each, so an answer can say where it came from. It matches words, not
+- **Find passages** ranks passages by the words of your question and gives the book and
+  part of each, so an answer can say where it came from. It matches words, not
   meaning: if nothing useful comes back, try the words the book would use.
 - **Read file** opens any numbered part of a long file, to read around a passage.
 - **Summarize a whole book** reads the book from start to end with the loaded model, after

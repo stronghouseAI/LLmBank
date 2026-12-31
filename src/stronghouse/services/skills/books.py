@@ -80,9 +80,8 @@ def _searched_line(searched: int, unreadable: int, pdfs: int) -> str:
 
 
 def _format(number: int, passage: Passage, part: int, parts: int) -> str:
-    section = f'\nSection: "{passage.heading}"' if passage.heading else ""
     return (
-        f"[{number}] {Path(passage.source).stem}, part {part} of {parts}{section}\n"
+        f"[{number}] {Path(passage.source).stem}, part {part} of {parts}\n"
         f"File: {passage.source}\n{passage.text}"
     )
 

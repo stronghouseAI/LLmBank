@@ -14,8 +14,8 @@ a context of 8,192 tokens, far less than one book.
 - `read_file` returns long files in numbered parts of at most 6,000 characters
   (`core/text_parts.py`). The same file always has the same parts, so a part number is a
   usable citation. Short files are returned whole, as before.
-- New skill `find_passages` returns the five best passages with book, part and nearest
-  heading. It scans the files on every search and scores fixed 800-character windows by
+- New skill `find_passages` returns the five best passages with book and part.
+  It scans the files on every search and scores fixed 800-character windows by
   how rare the matching words are (`core/passages.py`). Contents and index pages score
   lower, and one book gives at most two results.
 - New skill `summarize_file` reads a whole file in sections with the loaded model, merges
@@ -42,6 +42,8 @@ a context of 8,192 tokens, far less than one book.
 
 - Search matches words, not meaning, so a question in other words than the book's can miss.
 - Only `.md`, `.txt` and similar files are searched. PDFs are counted and reported.
+- No chapter names: in phil's converted books, shell and Python comments ("# swap S[i]")
+  look just like Markdown headings, and the first real run cited them as sections.
 - Citations are part numbers, not printed page numbers, which the Markdown may not have.
 - A summary of notes loses detail. If the model fails partway, the notes so far are lost.
 - Blanked results mean an agent may need to read a part again, with another y/n.

@@ -25,8 +25,6 @@ _LISTING_PENALTY = 0.3
 _LISTING_DIGIT_SHARE = 0.08
 
 _WORD = re.compile(r"\w[\w+#]*")
-_FENCE = re.compile(r"^\s*(```|~~~)")
-_HEADING = re.compile(r"^#{1,6}\s+(\S.*)$")
 _STOPWORDS = frozenset(
     "a about all also an and any are as at be been book books but by can could did do does "  # noqa: SIM905
     "explain find for from get had has have how i if in into is it its me mean my of on or "
@@ -40,7 +38,6 @@ class Passage:
     source: str  # the path the text came from
     offset: int  # where the matching window starts in the text
     text: str
-    heading: str  # the closest heading above it, or ""
 
 
 @dataclass
@@ -133,23 +130,7 @@ def passage_from(text: str, ranked: RankedWindow) -> Passage:
     if end < len(text):
         end = max(text.rfind(" ", offset, end), text.rfind("\n", offset, end), offset + 1)
     shown = " ".join(text[start:end].split())
-    return Passage(ranked.source, min(offset, len(text)), shown, heading_before(text, offset))
-
-
-def heading_before(text: str, offset: int) -> str:
-    """The last Markdown heading at or above `offset`, ignoring code blocks.
-
-    Without the code block check, a shell comment such as "# install it" would be
-    reported as the name of a chapter.
-    """
-    heading, in_code = "", False
-    line_end = text.find("\n", offset)
-    for line in text[: line_end if line_end != -1 else len(text)].splitlines():
-        if _FENCE.match(line):
-            in_code = not in_code
-        elif not in_code and (found := _HEADING.match(line)):
-            heading = found.group(1).strip(" #*")
-    return heading
+    return Passage(ranked.source, min(offset, len(text)), shown)
 
 
 def _stem(word: str) -> str:

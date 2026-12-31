@@ -8,7 +8,7 @@ import pytest
 
 from stronghouse.core.agents import QuestState
 from stronghouse.core.book_summary import SECTION_CHARS, group_notes
-from stronghouse.core.passages import heading_before, query_terms
+from stronghouse.core.passages import query_terms
 from stronghouse.core.text_parts import part_at, part_starts, split_text
 from stronghouse.services.engine import ContextFullError, EngineController, EngineError
 from stronghouse.services.quest_runner import FORGOTTEN_RESULT, QuestRunner
@@ -112,19 +112,14 @@ def test_query_terms_drop_filler_words_and_endings():
     assert query_terms("what is this about?") == []
 
 
-def test_headings_inside_code_blocks_are_not_chapters():
-    text = "# Real\n```\n# install it\n```\nbody"
-    assert heading_before(text, len(text)) == "Real"
-
-
-def test_passages_name_the_book_part_and_section(skills, library: Path):
+def test_passages_name_the_book_and_part(skills, library: Path):
     result = skills.execute(
         1, "find_passages", {"folder": str(library), "query": "Why is reusing a nonce dangerous?"}
     )
     first = result.split("[1]")[1].split("[2]")[0]
     assert "Serious Cryptography, A Practical Introduction #1 & More" in first
     assert "Reusing a nonce with AES-GCM" in first
-    assert 'Section: "Nonces"' in first
+    assert "Section:" not in result  # code comments look like headings in converted books
     assert "Old, part" in result  # subfolders are searched too
     assert "Searched 3 text files. Skipped 1 PDFs" in result
 
