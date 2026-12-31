@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from stronghouse.core.agents import Agent, Quest, QuestState, QuestStep, StepKind
+from stronghouse.core.save_claims import FileReport, SavedFile
 from stronghouse.storage.sqlite_db import open_database
 
 _MIGRATIONS_PACKAGE = "stronghouse.storage.agent_migrations"
@@ -111,12 +112,13 @@ class AgentStore:
         )
 
     def save_quest(self, quest: Quest) -> None:
-        """Persist state, log and result. The pending action is kept in memory only."""
+        """Persist state, log, result and saved files. The pending action is kept in memory only."""
         steps = json.dumps([asdict(step) for step in quest.steps])
+        files = json.dumps(asdict(quest.files)) if quest.files else None
         with self._lock, self._connection:
             self._connection.execute(
-                "UPDATE quests SET state = ?, steps = ?, result = ? WHERE id = ?",
-                (quest.state.value, steps, quest.result, quest.id),
+                "UPDATE quests SET state = ?, steps = ?, result = ?, files = ? WHERE id = ?",
+                (quest.state.value, steps, quest.result, files, quest.id),
             )
 
     def get_quest(self, quest_id: int) -> Quest | None:
@@ -169,8 +171,17 @@ def _to_quest(row) -> Quest:
             for s in json.loads(row["steps"])
         ],
         result=row["result"],
+        files=_to_file_report(row["files"]),
         created_at=row["created_at"],
     )
+
+
+def _to_file_report(raw: str | None) -> FileReport | None:
+    if raw is None:
+        return None
+    values = json.loads(raw)
+    saved = [SavedFile(**item) for item in values["saved"]]
+    return FileReport(saved, values["summary"], values["warning"])
 
 
 def _now() -> str:
