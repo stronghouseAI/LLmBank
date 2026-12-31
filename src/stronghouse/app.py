@@ -20,6 +20,7 @@ from stronghouse.api.agent_routes import router as agent_router
 from stronghouse.api.errors import install_error_handlers
 from stronghouse.api.job_routes import router as job_router
 from stronghouse.api.log_routes import router as log_router
+from stronghouse.api.private_routes import router as private_router
 from stronghouse.api.routes import router
 from stronghouse.config import Settings
 from stronghouse.core.jobs import Job
@@ -34,6 +35,7 @@ from stronghouse.services.huggingface import HuggingFaceClient
 from stronghouse.services.job_runner import JobError, JobRunner
 from stronghouse.services.library_indexer import LibraryIndexer
 from stronghouse.services.notifier import DesktopNotifier
+from stronghouse.services.private_mode import PrivateMode
 from stronghouse.services.quest_runner import QuestRunner
 from stronghouse.services.skills import SkillExecutor
 from stronghouse.storage.agent_store import AgentStore
@@ -54,6 +56,7 @@ class Services:
     quests: QuestRunner
     # Runs skills for agents and the Chat page's internet access; each use is approved first.
     skills: SkillExecutor
+    private: PrivateMode
     jobs: JobRunner | None = None
 
     def machine(self, hardware: HardwareProfile) -> MachineProfile:
@@ -115,7 +118,8 @@ def build_services(settings: Settings) -> Services:
     )
     downloads = DownloadManager(hub, indexer, settings.archive_dir, engine.version)
     agents = AgentStore(settings.agents_database_path)
-    skills = SkillExecutor(agents.add_note)
+    private = PrivateMode(settings.private_marker_path, start_on=settings.private)
+    skills = SkillExecutor(agents.add_note, is_offline=lambda: private.on)
     quests = QuestRunner(agents, engine, skills)
     services = Services(
         store=store,
@@ -132,6 +136,7 @@ def build_services(settings: Settings) -> Services:
         agents=agents,
         quests=quests,
         skills=skills,
+        private=private,
     )
     services.jobs = JobRunner(
         JobStore(settings.jobs_database_path),
@@ -176,6 +181,7 @@ def create_app(services: Services) -> FastAPI:
     app.include_router(agent_router)
     app.include_router(job_router)
     app.include_router(log_router)
+    app.include_router(private_router)
     static_dir = resources.files("stronghouse.ui") / "static"
     app.mount("/", UiFiles(directory=str(static_dir), html=True), name="ui")
     return app
