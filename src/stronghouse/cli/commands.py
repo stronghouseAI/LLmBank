@@ -132,6 +132,8 @@ def vault_load(api: ApiClient, args: argparse.Namespace) -> None:
         if status["state"] in ("crashed", "stopped"):
             print("\n" + paint("The engine stopped while loading. Last log lines:", "red"))
             print("\n".join(status["log_tail"][-10:]))
+            if status.get("problem"):
+                print(paint(status["problem"], "yellow"))
             raise SystemExit(1)
         print(".", end="", flush=True)
         time.sleep(POLL_SECONDS)
@@ -710,6 +712,8 @@ def _print_plan(entry: dict, plan: dict, command: list[str]) -> None:
         f"  RAM        {format_bytes(plan['estimated_cpu_bytes'])}"
         f" · experts of {plan['n_cpu_moe']} blocks"
     )
+    if plan.get("estimated_on_disk_bytes"):
+        print(f"  on disk    {format_bytes(plan['estimated_on_disk_bytes'])} lookup table")
     print(f"  context    {plan['context_size']} tokens · KV cache {plan['kv_cache_type']}")
     if plan["memory_mode"] == "stream_from_disk":
         print(f"  memory     {paint('streams from disk (big model mode)', 'yellow')}")

@@ -9,11 +9,14 @@ from __future__ import annotations
 import ctypes
 import logging
 import os
+import shutil
 import signal
 import socket
+import subprocess
 import sys
 import time
 from collections.abc import Callable
+from functools import lru_cache
 from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -22,6 +25,12 @@ _TCP_TABLES = ("net/tcp", "net/tcp6")
 _TCP_LISTEN = "0A"
 _PR_SET_PDEATHSIG = 1
 _POLL_SECONDS = 0.1
+_SCOPE_COMMAND = ("systemd-run", "--user", "--scope", "--quiet", "--collect", "--")
+_SCOPE_CHECK_TIMEOUT_SECONDS = 5
+# How readily Linux picks the engine when memory runs out (0 to 1000; desktop apps get
+# about 200). GPU memory is not counted against a process, so without this Linux may
+# close a browser instead, which frees too little.
+_ENGINE_OOM_SCORE = "800"
 
 
 def command_line(pid: int, proc: Path = PROC) -> list[str]:
@@ -95,6 +104,51 @@ def free_port(host: str) -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
         probe.bind((host, 0))
         return int(probe.getsockname()[1])
+
+
+def in_own_scope(command: list[str]) -> list[str]:
+    """The command, wrapped so systemd tracks it apart from the terminal it came from.
+
+    When Linux kills one process for memory, systemd ends everything in the same scope,
+    and a terminal tab is one scope: the shell, the app and the engine would all go.
+    systemd-run replaces itself with the command, so the process id stays the same.
+    Returns the command unchanged where systemd cannot do this.
+    """
+    if shutil.which(command[0]) is None or not _scopes_work():
+        return command
+    return [*_SCOPE_COMMAND, *command]
+
+
+@lru_cache(maxsize=1)
+def _scopes_work() -> bool:
+    try:
+        subprocess.run(
+            [*_SCOPE_COMMAND, "true"],
+            check=True,
+            capture_output=True,
+            timeout=_SCOPE_CHECK_TIMEOUT_SECONDS,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        log.info("no systemd user scopes here", extra={"error": str(error)})
+        return False
+    return True
+
+
+def prepare_engine_process() -> Callable[[], None] | None:
+    """A Popen preexec_fn for the engine: stop with the app, and go first when memory is out."""
+    tie = die_with_parent()
+    if tie is None:
+        return None
+
+    def _prepare() -> None:
+        tie()
+        try:
+            with open("/proc/self/oom_score_adj", "w") as score:
+                score.write(_ENGINE_OOM_SCORE)
+        except OSError:
+            pass  # only a preference; the engine still runs without it
+
+    return _prepare
 
 
 def die_with_parent() -> Callable[[], None] | None:

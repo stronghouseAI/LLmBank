@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
-from stronghouse.core.launch_args import parse_extra_args, streaming_conflicts
+from stronghouse.core.launch_args import loads_whole_file, parse_extra_args, streaming_conflicts
 from stronghouse.core.models import (
     HardwareProfile,
     LaunchPlan,
@@ -19,7 +19,7 @@ from stronghouse.core.models import (
     RunTuning,
     SpeedEstimate,
 )
-from stronghouse.core.offload_planner import plan_offload
+from stronghouse.core.offload_planner import out_of_memory_reason, plan_by_hand, plan_offload
 from stronghouse.core.quant_advisor import quant_options, quant_tip
 from stronghouse.core.speed_estimator import describe_wait, estimate_speed
 
@@ -47,13 +47,8 @@ def plan_with_settings(
         ExtraArgsError: if the extra flags cannot be read.
     """
     plan = plan_offload(model, hardware, settings.context, settings.kv_cache_type)
-    overrides: dict = {}
-    if settings.n_cpu_moe is not None:
-        overrides["n_cpu_moe"] = min(settings.n_cpu_moe, model.block_count)
-    if settings.n_gpu_layers is not None:
-        overrides["n_gpu_layers"] = settings.n_gpu_layers
-    if overrides:
-        plan = replace(plan, notes=[*plan.notes, "Manual override applied."], **overrides)
+    if settings.n_cpu_moe is not None or settings.n_gpu_layers is not None:
+        plan = plan_by_hand(model, hardware, plan, settings.n_gpu_layers, settings.n_cpu_moe)
     extra = default_extra_args if settings.extra_args is None else settings.extra_args
     tuning = RunTuning(
         threads=settings.threads,
@@ -69,6 +64,9 @@ def plan_with_settings(
             "too small for it. Remove it so the model can stream from disk."
         )
         plan = replace(plan, notes=[*plan.notes, note])
+    blocked = out_of_memory_reason(plan, hardware, loads_whole_file(tuning.extra_args))
+    if blocked:
+        plan = replace(plan, blocked=blocked, notes=[*plan.notes, f"Will not load: {blocked}"])
     return plan
 
 

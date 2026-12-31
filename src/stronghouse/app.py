@@ -101,6 +101,8 @@ class Services:
             )
         except (ValueError, OSError, ExtraArgsError) as error:
             raise JobError(f"Could not plan {entry.filename}: {error}") from error
+        if plan.blocked:
+            raise JobError(plan.blocked)
         self.engine.start(Path(entry.path), plan)
         return entry.filename
 

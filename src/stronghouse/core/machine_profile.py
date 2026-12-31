@@ -87,6 +87,8 @@ def memory_speeds(
 
 
 def _gpu_gbps(hardware: HardwareProfile) -> float:
+    if hardware.gpu_shares_ram:
+        return DEFAULT_RAM_GBPS  # built-in graphics read the same RAM the CPU does
     name = hardware.gpu_name or ""
     for known, gbps in KNOWN_GPU_GBPS:
         if known.lower() in name.lower():
@@ -100,7 +102,8 @@ def _summary(hardware: HardwareProfile) -> str:
         parts.append(f"vault on {DISK_LABELS[hardware.archive_disk]}")
     if not hardware.has_gpu:
         return " · ".join(["CPU only", *parts])
-    gpu = f"{hardware.gpu_name} ({_gb(hardware.gpu_total_bytes)})"
+    sharing = ", shared with system RAM" if hardware.gpu_shares_ram else ""
+    gpu = f"{hardware.gpu_name} ({_gb(hardware.gpu_total_bytes)}{sharing})"
     return " · ".join([f"{gpu} via {BACKEND_LABELS[hardware.gpu_backend]}", *parts])
 
 

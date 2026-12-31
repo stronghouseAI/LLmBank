@@ -123,7 +123,24 @@ def _read_amd_card(device: Path) -> GpuReading | None:
     if total <= 0:
         return None
     name = AMD_DEVICE_NAMES.get(device_id)
-    return GpuReading(GpuVendor.AMD, name, total, max(0, total - used))
+    gtt_total, gtt_used = _read_gtt(device)
+    return GpuReading(
+        GpuVendor.AMD,
+        name,
+        total,
+        max(0, total - used),
+        borrowable_total_bytes=gtt_total,
+        borrowable_free_bytes=max(0, gtt_total - gtt_used),
+    )
+
+
+def _read_gtt(device: Path) -> tuple[int, int]:
+    """(total, used) system RAM amdgpu lets the GPU use, or zeros if not reported."""
+    try:
+        total = int((device / "mem_info_gtt_total").read_text())
+        return total, int((device / "mem_info_gtt_used").read_text())
+    except (OSError, ValueError):
+        return 0, 0
 
 
 def _probe_nvidia(runner: CommandRunner) -> GpuReading | None:
