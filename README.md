@@ -60,6 +60,8 @@ shai agentvault run Librarian "Search ~/Documents/books: how do I block a port w
 shai vault plan glm-4.5-air            # speed estimate and the best quantization for you
 shai job add "Write a full business plan for ..." --model glm   # queue it, walk away
 shai job ls / shai job show 3          # check on jobs; answers are also saved as files
+shai read bitcoin summary              # show a Markdown file nicely formatted; q quits
+shai read serious cryptography --part 46   # the passage an agent cited
 shai private on / off / shai private   # no saved chats, nothing online
 shai status                            # engine, model, GPU and memory
 shai logs --problems                   # warnings and errors from every log, ready to paste
@@ -226,6 +228,7 @@ All settings are environment variables (defined in one place, `src/stronghouse/c
 | `STRONGHOUSE_GPU_BACKEND` | `auto` | `cuda`, `vulkan`, `rocm` or `cpu`. `auto` asks llama-server which one it was built with. |
 | `STRONGHOUSE_GPU_GBPS` / `_RAM_GBPS` / `_DISK_GBPS` | picked per machine | Memory speeds for speed estimates. Unset, the GPU speed comes from the card (180 GB/s RTX 4060 Laptop, 250 GB/s RX 9060 XT), RAM is 40 GB/s, and the disk speed from the vault's drive (2 NVMe, 0.45 SATA SSD, 0.1 hard disk). |
 | `STRONGHOUSE_JOBS_DIR` | `<data dir>/jobs` | Where job answers are saved. |
+| `STRONGHOUSE_READ_DIRS` | `~/Desktop:~/Documents` | Folders `shai read` searches, separated by `:`. Job answers are always included. |
 | `STRONGHOUSE_NOTIFY` | `1` | Set to `0` to turn off desktop notifications for jobs. |
 | `STRONGHOUSE_PRIVATE` | `0` | Set to `1` to start in private mode every time. |
 | `HF_TOKEN` | unset | Hugging Face token for gated models. Never logged. |

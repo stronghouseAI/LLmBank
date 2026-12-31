@@ -25,6 +25,7 @@ from stronghouse import __version__
 from stronghouse.cli import prompting, render
 from stronghouse.cli.agentvault import add_agent_commands
 from stronghouse.cli.client import ApiClient, ApiError, connect, stop_background_server
+from stronghouse.cli.reader import ReadError, add_read_command, read
 from stronghouse.cli.reference import HELP_WORDS, reference_text
 from stronghouse.cli.render import format_bytes, paint
 from stronghouse.config import Settings, load_settings
@@ -755,6 +756,7 @@ def build_parser() -> argparse.ArgumentParser:
         _add_chat,
         add_agent_commands,
         _add_job_commands,
+        add_read_command,
         _add_system,
     ):
         add_section(commands)
@@ -942,6 +944,15 @@ def run(argv: list[str], settings: Settings, api: ApiClient | None = None) -> in
         return 0
     if args.command == "logs":
         print(logs_text(settings, args.source, args.lines, args.problems))
+        return 0
+    if args.command == "read":
+        try:
+            read(args, settings)
+        except ReadError as error:
+            print(paint(f"Error: {error}", "red"), file=sys.stderr)
+            return 1
+        except KeyboardInterrupt:
+            return 130
         return 0
     if args.command == "stop":
         print("Stopped." if stop_background_server(settings) else "No background app was running.")
