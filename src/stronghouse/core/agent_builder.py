@@ -27,6 +27,8 @@ SKILL_QUESTIONS: tuple[SkillQuestion, ...] = (
                   ("list_folder", "read_file", "search_files")),
     SkillQuestion("Does it need to create, change or move files?", ("write_file", "move_file")),
     SkillQuestion("Does it need to read PDFs?", ("read_pdf",)),
+    SkillQuestion("Does it need to search or summarize books and other long text files?",
+                  ("read_file", "find_passages", "summarize_file")),
     SkillQuestion("Does it need the internet (search, web pages, news feeds)?",
                   ("web_search", "fetch_web_page", "read_news_feed")),
     SkillQuestion("Does it need to run terminal commands?", ("run_command",)),

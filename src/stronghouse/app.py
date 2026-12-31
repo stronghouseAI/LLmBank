@@ -121,7 +121,9 @@ def build_services(settings: Settings) -> Services:
     downloads = DownloadManager(hub, indexer, settings.archive_dir, engine.version)
     agents = AgentStore(settings.agents_database_path)
     private = PrivateMode(settings.private_marker_path, start_on=settings.private)
-    skills = SkillExecutor(agents.add_note, is_offline=lambda: private.on)
+    skills = SkillExecutor(
+        agents.add_note, is_offline=lambda: private.on, write_text=engine.write_text
+    )
     quests = QuestRunner(agents, engine, skills)
     services = Services(
         store=store,

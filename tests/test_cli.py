@@ -471,6 +471,7 @@ def test_agentvault_new_with_yes_no_questions(shai):
         "y",  # read files
         "y",  # write files
         "n",  # PDFs
+        "n",  # books
         "y",  # internet
         "n",  # commands
         "n",  # apps / clipboard
@@ -495,7 +496,7 @@ def test_agentvault_new_with_yes_no_questions(shai):
 
 def test_agentvault_new_lets_you_trim_the_suggested_skills(shai):
     run, services = shai
-    answers = ["Clerk", "", "y", "n", "n", "n", "n", "n", "n", "n",
+    answers = ["Clerk", "", "y", "n", "n", "n", "n", "n", "n", "n", "n",
                "n", "read_file", "", "", ""]  # fmt: skip
     code, out = run("agentvault", "new", answers=answers)
     assert code == 0, out

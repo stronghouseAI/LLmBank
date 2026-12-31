@@ -3,31 +3,48 @@
 from __future__ import annotations
 
 import logging
-import os
 import shutil
 from pathlib import Path
 
+from stronghouse.core.text_parts import part_starts, part_text
 from stronghouse.services.skills.common import SkillError, resolve_path
+from stronghouse.services.skills.text_files import (
+    MAX_TEXT_BYTES,
+    existing_file,
+    is_text,
+    read_text,
+    walk_files,
+)
 
 log = logging.getLogger(__name__)
 
-MAX_READ_BYTES = 64 * 1024
+# One read of a long file. Small enough that a search and a few reads fit in 8,192 tokens.
+READ_PART_CHARS = 6000
 MAX_LISTED_ENTRIES = 200
 MAX_SEARCH_RESULTS = 50
-MAX_SEARCH_FILE_BYTES = 2 * 1024 * 1024
-_SKIPPED_DIRS = {".git", "node_modules", ".venv", "__pycache__", ".cache"}
 
 
 def read_file(args: dict) -> str:
-    path = resolve_path(args["path"])
-    with path.open("rb") as stream:
-        data = stream.read(MAX_READ_BYTES + 1)
-    if path.suffix.lower() == ".pdf" or data.startswith(b"%PDF"):
-        raise SkillError("This is a PDF. Use the Read PDF skill instead.")
-    text = data[:MAX_READ_BYTES].decode("utf-8", errors="replace")
-    if len(data) > MAX_READ_BYTES:
-        text += f"\n[... file truncated after {MAX_READ_BYTES} bytes]"
-    return text
+    """A short file in full, or one numbered part of a long one (the first by default)."""
+    text = read_text(existing_file(resolve_path(args["path"])))
+    starts = part_starts(text, READ_PART_CHARS)
+    number = _part_number(args.get("part"), len(starts))
+    if len(starts) == 1:
+        return text
+    more = f" Use part={number + 1} to read on." if number < len(starts) else " This is the end."
+    return f"[Part {number} of {len(starts)}.{more}]\n{part_text(text, starts, number)}"
+
+
+def _part_number(raw: object, parts: int) -> int:
+    if raw is None or not str(raw).strip():
+        return 1
+    try:
+        number = int(str(raw).strip())
+    except ValueError as error:
+        raise SkillError(f"part must be a whole number, not {raw!r}.") from error
+    if not 1 <= number <= parts:
+        raise SkillError(f"There is no part {number}. This file has {parts} part(s).")
+    return number
 
 
 def list_folder(args: dict) -> str:
@@ -45,15 +62,18 @@ def search_files(args: dict) -> str:
     if not query:
         raise SkillError("The search query is empty.")
     matches: list[str] = []
-    for root, dirs, files in os.walk(folder):
-        dirs[:] = [d for d in dirs if d not in _SKIPPED_DIRS]
-        for name in files:
-            path = Path(root) / name
-            if query in name.lower() or _file_contains(path, query):
-                matches.append(str(path))
-                if len(matches) >= MAX_SEARCH_RESULTS:
-                    return "\n".join(matches) + "\n[... more results not shown]"
-    return "\n".join(matches) or "No matches."
+    too_big = 0
+    for path in walk_files(folder):
+        if query in path.name.lower() or _file_contains(path, query):
+            matches.append(str(path))
+            if len(matches) >= MAX_SEARCH_RESULTS:
+                return "\n".join(matches) + "\n[... more results not shown]"
+        elif _is_too_big(path):
+            too_big += 1
+    found = "\n".join(matches) or "No matches."
+    if too_big:
+        found += f"\n[{too_big} very large files were searched by name only]"
+    return found
 
 
 def write_file(args: dict) -> str:
@@ -81,8 +101,15 @@ def move_file(args: dict) -> str:
 
 def _file_contains(path: Path, query: str) -> bool:
     try:
-        if path.stat().st_size > MAX_SEARCH_FILE_BYTES:
+        if not path.is_file() or _is_too_big(path) or not is_text(path):
             return False
-        return query in path.read_text(encoding="utf-8", errors="ignore").lower()
+        return query in read_text(path).lower()
+    except (OSError, SkillError):  # unreadable, or a PDF
+        return False
+
+
+def _is_too_big(path: Path) -> bool:
+    try:
+        return path.stat().st_size > MAX_TEXT_BYTES
     except OSError:
         return False
