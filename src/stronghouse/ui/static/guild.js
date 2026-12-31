@@ -256,7 +256,7 @@ async function loadQuests() {
   $("#quest-list").innerHTML = quests.map((q) => `
     <div class="item selectable" data-quest="${q.id}">
       <span class="name">${escapeHtml(q.task.slice(0, 80))}</span>
-      <span class="side">${escapeHtml(questStateName(q.state))}</span></div>`).join("")
+      <span class="side">${escapeHtml(questStateName(q.state))}${q.files?.warning ? " · check files" : ""}</span></div>`).join("")
     || emptyState("No tasks yet.");
 }
 
@@ -291,6 +291,14 @@ async function pollQuest() {
   }
 }
 
+// What the task really saved, checked on disk by the app, not taken from the agent's answer.
+function filesHtml(files) {
+  if (!files) return "";
+  const warning = files.warning
+    ? `<div class="step error"><span class="who">Warning</span>${escapeHtml(files.warning)}</div>` : "";
+  return `${warning}<div class="step"><span class="who">shai</span>${escapeHtml(files.summary)}</div>`;
+}
+
 function renderQuest(quest) {
   $("#quest-title").textContent = `Task #${quest.id} · ${questStateName(quest.state)}`;
   $("#quest-cancel").hidden = !ACTIVE_QUEST_STATES.includes(quest.state);
@@ -299,6 +307,7 @@ function renderQuest(quest) {
   log.innerHTML = quest.steps.map((s) => `
     <div class="step ${escapeHtml(s.kind)}"><span class="who">${escapeHtml(s.agent_name)}</span>${escapeHtml(s.text)}</div>`).join("")
     + (quest.result && quest.state === "done" ? `<div class="step review"><span class="who">Result</span>${escapeHtml(quest.result)}</div>` : "")
+    + filesHtml(quest.files)
     + (quest.state === "running"
       ? '<div class="thinking"><span class="spinner" aria-hidden="true"></span>Working on it…</div>' : "");
   if (atBottom) log.scrollTop = log.scrollHeight;

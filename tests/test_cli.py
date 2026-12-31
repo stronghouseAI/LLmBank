@@ -591,3 +591,30 @@ def test_agentvault_run_is_the_same_as_quest(shai, tmp_path: Path):
     ]
     code, out = run("agentvault", "run", "Reader", "Read", "the", "note", answers=["n"])
     assert code == 0 and "Denied." in out
+
+
+def test_agentvault_run_warns_about_a_file_that_was_never_saved(shai, tmp_path: Path):
+    run, services = shai
+    report = tmp_path / "report.txt"
+    run("agentvault", "new", "Filer", "--skills", "write_file")
+    services.engine.started = ("model", None)
+    services.engine.turns = [ModelTurn(f"I've created a report: {report}", [])] * 2
+    code, out = run("agentvault", "run", "Filer", "Save a report")
+    assert code == 0
+    assert f"Warning: The agent said it saved {report}" in out
+    assert "Files saved: none" in out
+
+
+def test_agentvault_run_lists_the_files_it_saved(shai, tmp_path: Path):
+    run, services = shai
+    report = tmp_path / "report.txt"
+    run("agentvault", "new", "Filer", "--skills", "write_file")
+    services.engine.started = ("model", None)
+    arguments = json.dumps({"path": str(report), "content": "hello"})
+    services.engine.turns = [
+        ModelTurn("", [ToolCall("c1", "write_file", arguments)]),
+        ModelTurn(f"Saved to {report}.", []),
+    ]
+    code, out = run("agentvault", "run", "Filer", "Save a report", answers=["y"])
+    assert code == 0 and "Warning" not in out
+    assert "Files saved (checked on disk):" in out and f"{report} (5 bytes)" in out
