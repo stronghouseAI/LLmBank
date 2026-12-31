@@ -1,8 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" translate="no">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Browsers can send page text to a translation service; never offer it here. -->
+  <meta name="google" content="notranslate">
   <meta name="color-scheme" content="dark light">
   <title>StronghouseAI</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235b8def'/%3E%3Cpath d='M8 25V13l3-2 3 2V9l2-1.5L18 9v4l3-2 3 2v12z' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
@@ -41,6 +43,8 @@
         <button role="tab" data-tab="system" aria-selected="false"><svg class="icon"><use href="#i-system"/></svg><span>System</span></button>
         <button role="tab" data-tab="logs" aria-selected="false"><svg class="icon"><use href="#i-logs"/></svg><span>Logs</span></button>
       </nav>
+      <label class="private-switch" title="Chats are not saved, shai stays offline, and jobs and agent tasks are off.">
+        <input id="private-toggle" type="checkbox"> <span>Private mode</span></label>
       <div class="engine-status">
         <div class="label">Engine</div>
         <div id="engine-pill" class="pill" role="status"><span class="dot"></span><span class="state">connecting…</span></div>
@@ -56,7 +60,7 @@
           <button id="library-rescan" class="secondary">Rescan archive folder</button>
         </header>
         <div class="toolbar">
-          <input id="library-search" type="search" placeholder="Search by name, repo or tag" aria-label="Search the vault">
+          <input id="library-search" spellcheck="false" autocomplete="off" type="search" placeholder="Search by name, repo or tag" aria-label="Search the vault">
         </div>
         <div id="library-list" class="cards"></div>
       </section>
@@ -68,7 +72,7 @@
         </header>
         <form id="hub-form">
           <div class="toolbar">
-            <input id="hub-query" type="search" placeholder="e.g. qwen3 30b a3b" aria-label="Search Hugging Face">
+            <input id="hub-query" spellcheck="false" autocomplete="off" type="search" placeholder="e.g. qwen3 30b a3b" aria-label="Search Hugging Face">
             <button type="submit">Search</button>
           </div>
           <div class="filters">
@@ -139,7 +143,7 @@
                 <label class="grow">Micro-batch <code>-ub</code> <input id="run-ubatch" type="number" min="1" placeholder="auto"></label>
               </div>
               <label>Extra flags, or paste your whole terminal command
-                <textarea id="run-extra" rows="2" spellcheck="false" placeholder="e.g. -b 4096 -ub 1024 --no-warmup"></textarea></label>
+                <textarea id="run-extra" rows="2" spellcheck="false" autocomplete="off" placeholder="e.g. -b 4096 -ub 1024 --no-warmup"></textarea></label>
               <div class="muted">Added last, so they win over the app's own choices. --model, --host and --port are kept by the app. Remembered in this browser.</div>
             </details>
             <div class="row">
@@ -175,9 +179,10 @@
             <button type="button" id="chat-clear" class="secondary">Clear</button>
           </div>
         </header>
+        <div id="chat-private" class="notice private" hidden></div>
         <div id="chat-log" class="chat-log"></div>
         <form id="chat-form" class="chat-form">
-          <textarea id="chat-input" rows="2" placeholder="Message the model (Enter to send, Shift+Enter for a new line)" aria-label="Message"></textarea>
+          <textarea id="chat-input" spellcheck="false" autocomplete="off" rows="2" placeholder="Message the model (Enter to send, Shift+Enter for a new line)" aria-label="Message"></textarea>
           <div class="chat-actions">
             <label class="think-toggle" title="Reasoning models (Qwen3, DeepSeek R1) think before answering. Off gives faster, more direct answers.">
               <input id="chat-think" type="checkbox" checked> Think first</label>
@@ -198,7 +203,7 @@
           <div class="stack">
             <form id="job-form" class="box">
               <h2>New job</h2>
-              <textarea id="job-prompt" rows="6" aria-label="Prompt" placeholder="What should the model work on? e.g. Write a detailed project plan for ..."></textarea>
+              <textarea id="job-prompt" spellcheck="false" autocomplete="off" rows="6" aria-label="Prompt" placeholder="What should the model work on? e.g. Write a detailed project plan for ..."></textarea>
               <div class="row tight">
                 <label class="grow">Model <select id="job-model"></select></label>
                 <label class="grow">Max tokens <input id="job-max-tokens" type="number" min="1" placeholder="no limit"></label>
@@ -242,8 +247,8 @@
           <div class="stack">
             <form id="agent-form" class="box" hidden>
               <h2 id="agent-form-title">Agent settings</h2>
-              <label>Name <input id="agent-name" maxlength="60" required></label>
-              <label>Job and instructions <textarea id="agent-personality" rows="3" maxlength="2000"
+              <label>Name <input id="agent-name" spellcheck="false" autocomplete="off" maxlength="60" required></label>
+              <label>Job and instructions <textarea id="agent-personality" spellcheck="false" autocomplete="off" rows="3" maxlength="2000"
                 placeholder="What this agent is for and how it works, e.g. Reads the UK news every morning and gives neutral headlines with sources"></textarea></label>
               <h2>Skills <span id="skill-slots" class="count"></span></h2>
               <div class="muted">Tick only the skills this agent needs. Skills marked <span class="tag ask">asks first</span> wait for your OK every time.</div>
@@ -264,7 +269,7 @@
 
             <div class="box" id="quest-board">
               <h2>New task</h2>
-              <textarea id="quest-task" rows="3" aria-label="Task" placeholder="What should the agent do? e.g. Find every PDF in ~/Documents and list them in ~/pdfs.txt"></textarea>
+              <textarea id="quest-task" spellcheck="false" autocomplete="off" rows="3" aria-label="Task" placeholder="What should the agent do? e.g. Find every PDF in ~/Documents and list them in ~/pdfs.txt"></textarea>
               <div class="row tight">
                 <label class="grow">Agent <select id="quest-worker"></select></label>
                 <label class="grow">Reviewer (optional) <select id="quest-reviewer"></select></label>
@@ -331,7 +336,7 @@
     <form method="dialog">
       <h2 id="ask-title"></h2>
       <p id="ask-message"></p>
-      <input id="ask-input" hidden>
+      <input id="ask-input" spellcheck="false" autocomplete="off" hidden>
       <div class="row end">
         <button value="cancel" class="secondary" formnovalidate>Cancel</button>
         <button value="ok" id="ask-ok">OK</button>

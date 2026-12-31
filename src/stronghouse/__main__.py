@@ -20,6 +20,7 @@ from stronghouse.cli.client import app_is_running
 from stronghouse.config import SHUTDOWN_GRACE_SECONDS, Settings, load_settings
 from stronghouse.services import processes
 from stronghouse.services.log_files import configure_logging
+from stronghouse.services.private_mode import HidePrivateRequests
 
 BROWSER_OPEN_DELAY_SECONDS = 1.5
 
@@ -42,7 +43,9 @@ def serve(no_browser: bool = False) -> None:
         __version__,
         extra={"url": url, "data_dir": str(settings.data_dir)},
     )
-    app = create_app(build_services(settings))
+    services = build_services(settings)
+    logging.getLogger("uvicorn.access").addFilter(HidePrivateRequests(services.private))
+    app = create_app(services)
 
     if not no_browser:
         threading.Timer(BROWSER_OPEN_DELAY_SECONDS, webbrowser.open, args=(url,)).start()

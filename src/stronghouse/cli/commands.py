@@ -45,6 +45,12 @@ from stronghouse.core.chat_web import (
     is_web_tool,
 )
 from stronghouse.core.log_view import LOG_SOURCES, find_source, report_text, shorten_home
+from stronghouse.core.privacy import (
+    OFFLINE_REASON,
+    PRIVATE_LIMITS,
+    PRIVATE_OFF,
+    PRIVATE_ON,
+)
 from stronghouse.core.text_tool_calls import (
     TEXT_RESULT,
     find_text_tool_calls,
@@ -276,6 +282,8 @@ FILES_KIND = ToolKind(
 
 
 def ask(api: ApiClient, args: argparse.Namespace) -> None:
+    if args.web and _is_private(api):
+        raise ApiError(OFFLINE_REASON)
     messages = [{"role": "user", "content": " ".join(args.prompt)}]
     _answer(api, messages, ChatOptions.from_args(args))
 
@@ -283,7 +291,12 @@ def ask(api: ApiClient, args: argparse.Namespace) -> None:
 def chat(api: ApiClient, args: argparse.Namespace) -> None:
     options = ChatOptions.from_args(args)
     print(paint("Chat with the loaded model. /clear starts over, /exit or Ctrl+D quits.", "dim"))
-    print(paint(_web_state_text(options.web), "dim"))
+    if _is_private(api):
+        options.web = False
+        print(paint(PRIVATE_ON, "green"))
+        print(paint(PRIVATE_LIMITS, "dim"))
+    else:
+        print(paint(_web_state_text(options.web), "dim"))
     print(paint(_files_state_text(options.files), "dim"))
     messages: list[dict] = []
     first = " ".join(args.prompt).strip()  # `shai chat how are you` opens with that message
@@ -305,7 +318,11 @@ def chat(api: ApiClient, args: argparse.Namespace) -> None:
             continue
         if text.split()[:1] == ["/web"]:
             options.web = _switch(text, options.web)
-            print(paint(_web_state_text(options.web), "dim"))
+            if options.web and _is_private(api):
+                options.web = False
+                print(paint(OFFLINE_REASON, "yellow"))
+            else:
+                print(paint(_web_state_text(options.web), "dim"))
             continue
         if text.split()[:1] == ["/files"]:
             options.files = _switch(text, options.files)
@@ -566,6 +583,24 @@ def _read_prompt_file(path: str) -> str:
         raise ApiError(f"Could not read {path}: {error.strerror}") from error
 
 
+# ---------- private mode ----------
+
+
+def _is_private(api: ApiClient) -> bool:
+    try:
+        return api.get("/private")["on"]
+    except ApiError:
+        return False  # an app from before private mode; the stale-app warning covers it
+
+
+def private(api: ApiClient, args: argparse.Namespace) -> None:
+    """Show private mode, or switch it for the whole app (terminal and web page)."""
+    state = api.put("/private", {"on": args.state == "on"}) if args.state else api.get("/private")
+    print(paint(PRIVATE_ON, "green") if state["on"] else PRIVATE_OFF)
+    if state["on"]:
+        print(paint(state["limits"], "dim"))
+
+
 # ---------- system ----------
 
 
@@ -814,6 +849,11 @@ def _add_chat(commands: argparse._SubParsersAction) -> None:
 def _add_system(commands: argparse._SubParsersAction) -> None:
     commands.add_parser("status", help="engine, model and hardware").set_defaults(handler=status)
     commands.add_parser("system", help="GPU, memory and CPU").set_defaults(handler=system)
+    private_mode = commands.add_parser(
+        "private", help="private mode: chats not saved, nothing goes online"
+    )
+    private_mode.add_argument("state", nargs="?", choices=["on", "off"], help="default: show it")
+    private_mode.set_defaults(handler=private)
     commands.add_parser("stop", help="stop the background app (unloads the model)")
     logs = commands.add_parser(
         "logs", help="show the app's logs, secrets hidden (works even if the app is down)"

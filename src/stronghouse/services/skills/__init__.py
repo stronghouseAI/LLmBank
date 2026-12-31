@@ -10,7 +10,8 @@ from collections.abc import Callable
 
 import httpx
 
-from stronghouse.core.skill_catalog import SKILLS
+from stronghouse.core.privacy import OFFLINE_REASON
+from stronghouse.core.skill_catalog import SKILLS, SkillCategory
 from stronghouse.services.skills import files, utility
 from stronghouse.services.skills.common import SkillError, resolve_path, run_program, truncate
 from stronghouse.services.skills.desktop import DesktopSkills, run_command
@@ -30,8 +31,10 @@ class SkillExecutor:
         add_note: Callable[[int, str], None],
         http: httpx.Client | None = None,
         run: Callable[..., str] = run_program,
+        is_offline: Callable[[], bool] = lambda: False,
     ) -> None:
         self._add_note = add_note
+        self._is_offline = is_offline
         web = WebSkills(
             http or httpx.Client(timeout=WEB_TIMEOUT, follow_redirects=True, headers=_APP_HEADERS)
         )
@@ -60,13 +63,15 @@ class SkillExecutor:
         """Run one skill and return its text result.
 
         Raises:
-            SkillError: for bad arguments or a failed action.
+            SkillError: for bad arguments, a failed action, or a web skill in private mode.
         """
         if skill == "take_note":
             return self._take_note(agent_id, arguments)
         handler = self._handlers.get(skill)
         if handler is None:
             raise SkillError(f"Unknown skill: {skill}")
+        if SKILLS[skill].category is SkillCategory.WEB and self._is_offline():
+            raise SkillError(OFFLINE_REASON)
         try:
             return truncate(handler(arguments))
         except KeyError as error:

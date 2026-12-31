@@ -21,6 +21,7 @@ GB = 1_000_000_000
 # optional; unset, core/machine_profile.py picks them for the detected hardware.
 # STRONGHOUSE_GPU_BACKEND: "auto" asks llama-server which backend it was built with.
 _AUTO = "auto"
+_OFF_WORDS = ("0", "false", "no", "off")
 # app.log is rotated at this size, keeping this many old files (app.log.1, app.log.2).
 LOG_FILE_MAX_BYTES = 5_000_000
 LOG_FILE_BACKUPS = 2
@@ -53,6 +54,8 @@ class Settings:
     jobs_dir: Path | None = None
     # Show a desktop notification (notify-send) when a background job finishes.
     notify: bool = True
+    # Start in private mode every time (STRONGHOUSE_PRIVATE), whatever was chosen last.
+    private: bool = False
 
     @property
     def jobs_output_dir(self) -> Path:
@@ -89,6 +92,11 @@ class Settings:
     def startup_log_path(self) -> Path:
         """Terminal output of the app when `shai` starts it in the background."""
         return self.data_dir / "server.log"
+
+    @property
+    def private_marker_path(self) -> Path:
+        """Exists while private mode is on, so a restart keeps it on."""
+        return self.data_dir / "private-mode"
 
     def log_path(self, file: str) -> Path:
         """The path of a log by its short name: "app", "engine" or "startup"."""
@@ -134,7 +142,8 @@ def load_settings(environ: dict[str, str] | None = None) -> Settings:
         jobs_dir=Path(env[ENV_PREFIX + "JOBS_DIR"]).expanduser()
         if env.get(ENV_PREFIX + "JOBS_DIR")
         else None,
-        notify=_get("NOTIFY", "1").strip().lower() not in ("0", "false", "no", "off"),
+        notify=_get("NOTIFY", "1").strip().lower() not in _OFF_WORDS,
+        private=_get("PRIVATE", "0").strip().lower() not in ("", *_OFF_WORDS),
     )
 
 
