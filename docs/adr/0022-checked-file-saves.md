@@ -23,6 +23,19 @@ the user could not tell a real save from an invented one.
 - The reviewer in a team of two is given the checked list too.
 - The result is stored with the task in a new nullable column, `quests.files`.
 
+### Changed 2027-01-01: fewer false alarms
+
+An agent explaining SSH keys quoted `ssh-keygen` output ("Your identification has been
+saved in ..."). That was taken as a claim, cost a second full answer, and ended in a
+warning. Now:
+
+- Code blocks, block quotes and quoted phrases are not read as claims. A code block
+  that only lists paths still is.
+- The agent is asked to correct itself only if the task or its job asks for a file, or
+  it tried to save one.
+- If no file was asked for, "it has been saved" is ignored and only the agent's own
+  words ("I saved ...") can lead to a warning.
+
 ## Consequences
 
 - The file list is fact. Claim spotting is a set of English text rules, so an oddly
