@@ -24,6 +24,7 @@ from pathlib import Path
 from stronghouse import __version__
 from stronghouse.cli import prompting, render
 from stronghouse.cli.agentvault import add_agent_commands
+from stronghouse.cli.bookcheck import add_bookcheck_commands
 from stronghouse.cli.client import ApiClient, ApiError, connect, stop_background_server
 from stronghouse.cli.reader import ReadError, add_read_command, read
 from stronghouse.cli.reference import HELP_WORDS, reference_text
@@ -756,6 +757,7 @@ def build_parser() -> argparse.ArgumentParser:
         _add_chat,
         add_agent_commands,
         _add_job_commands,
+        add_bookcheck_commands,
         add_read_command,
         _add_system,
     ):

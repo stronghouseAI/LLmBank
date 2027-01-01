@@ -85,6 +85,27 @@ An agent with the book skills works on a folder of Markdown or text files, offli
 
 See `docs/adr/0023-reading-books.md`.
 
+### Keep your books current
+
+`shai bookcheck` looks for advice that is critically out of date: software that no longer
+gets security fixes, and security advice that official pages now warn against. Your book
+files are only read. What it finds goes into a notes file per book and a short report, each
+point with a link and a date, and agents see those notes when they search or summarise a book.
+
+```bash
+shai bookcheck run             # check the next 5 books now, security books first
+shai bookcheck report          # read what was new
+shai bookcheck notes firewalls # everything noted about one book
+shai bookcheck sites           # the only websites it may open
+shai bookcheck weekly on       # let it run by itself once a week; off by default
+```
+
+The weekly check runs without asking y/n, unlike every agent, so its limits are in the code:
+it can read the books folder, open a fixed list of addresses and write to
+`~/.local/share/stronghouse/book-notes`, nothing else. It needs shai running with a model
+loaded, waits until you have not used the model for 5 minutes, and catches up later if the
+computer was off. Private mode stops it. See `docs/adr/0025-book-check.md`.
+
 ## Install (Arch / Omarchy, NVIDIA laptop)
 
 ```bash
@@ -229,6 +250,8 @@ All settings are environment variables (defined in one place, `src/stronghouse/c
 | `STRONGHOUSE_GPU_GBPS` / `_RAM_GBPS` / `_DISK_GBPS` | picked per machine | Memory speeds for speed estimates. Unset, the GPU speed comes from the card (180 GB/s RTX 4060 Laptop, 250 GB/s RX 9060 XT), RAM is 40 GB/s, and the disk speed from the vault's drive (2 NVMe, 0.45 SATA SSD, 0.1 hard disk). |
 | `STRONGHOUSE_JOBS_DIR` | `<data dir>/jobs` | Where job answers are saved. |
 | `STRONGHOUSE_READ_DIRS` | `~/Desktop:~/Documents` | Folders `shai read` searches, separated by `:`. Job answers are always included. |
+| `STRONGHOUSE_BOOKS_DIR` | `~/Documents/ingest` | The Markdown books `shai bookcheck` reads. Subfolders starting with `_` are left out. |
+| `STRONGHOUSE_BOOKCHECK_BOOKS` | `5` | Books per book check. |
 | `STRONGHOUSE_NOTIFY` | `1` | Set to `0` to turn off desktop notifications for jobs. |
 | `STRONGHOUSE_PRIVATE` | `0` | Set to `1` to start in private mode every time. |
 | `HF_TOKEN` | unset | Hugging Face token for gated models. Never logged. |

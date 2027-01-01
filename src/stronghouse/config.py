@@ -18,6 +18,10 @@ ENV_PREFIX = "STRONGHOUSE_"
 _DEFAULT_DATA_DIR = Path.home() / ".local" / "share" / "stronghouse"
 # Folders `shai read` searches, separated by ":" like PATH (STRONGHOUSE_READ_DIRS).
 _DEFAULT_READ_DIRS = "~/Desktop:~/Documents"
+# The Markdown books that `shai bookcheck` looks through (STRONGHOUSE_BOOKS_DIR).
+_DEFAULT_BOOKS_DIR = "~/Documents/ingest"
+# Books per book check (STRONGHOUSE_BOOKCHECK_BOOKS).
+DEFAULT_BOOKS_PER_CHECK = 5
 GB = 1_000_000_000
 # Read speeds for speed estimates (STRONGHOUSE_GPU_GBPS / _RAM_GBPS / _DISK_GBPS) are
 # optional; unset, core/machine_profile.py picks them for the detected hardware.
@@ -58,12 +62,20 @@ class Settings:
     notify: bool = True
     # `shai read` looks for Markdown files under these folders, and in jobs_output_dir.
     read_dirs: tuple[Path, ...] = ()
+    # `shai bookcheck` reads the books here and never writes to it.
+    books_dir: Path = Path(_DEFAULT_BOOKS_DIR)
+    books_per_check: int = DEFAULT_BOOKS_PER_CHECK
     # Start in private mode every time (STRONGHOUSE_PRIVATE), whatever was chosen last.
     private: bool = False
 
     @property
     def jobs_output_dir(self) -> Path:
         return self.jobs_dir or self.data_dir / "jobs"
+
+    @property
+    def book_notes_dir(self) -> Path:
+        """The only folder the book check can write to."""
+        return self.data_dir / "book-notes"
 
     @property
     def jobs_database_path(self) -> Path:
@@ -148,6 +160,10 @@ def load_settings(environ: dict[str, str] | None = None) -> Settings:
         else None,
         notify=_get("NOTIFY", "1").strip().lower() not in _OFF_WORDS,
         read_dirs=_parse_folders(_get("READ_DIRS", _DEFAULT_READ_DIRS)),
+        books_dir=Path(_get("BOOKS_DIR", _DEFAULT_BOOKS_DIR)).expanduser(),
+        books_per_check=_parse_count(
+            _get("BOOKCHECK_BOOKS", str(DEFAULT_BOOKS_PER_CHECK)), "BOOKCHECK_BOOKS"
+        ),
         private=_get("PRIVATE", "0").strip().lower() not in ("", *_OFF_WORDS),
     )
 
@@ -178,6 +194,12 @@ def _parse_speed(raw: str, name: str) -> float | None:
     if speed <= 0:
         raise ValueError(f"{ENV_PREFIX}{name} must be above 0, got {speed}")
     return speed * GB
+
+
+def _parse_count(raw: str, name: str) -> int:
+    if not raw.strip().isdecimal() or int(raw) < 1:
+        raise ValueError(f"{ENV_PREFIX}{name} must be a whole number above 0, got {raw!r}")
+    return int(raw)
 
 
 def _parse_port(raw: str, name: str) -> int:

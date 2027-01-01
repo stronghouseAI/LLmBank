@@ -13,6 +13,7 @@ from typing import Protocol
 import httpx
 
 from stronghouse.core import book_summary
+from stronghouse.core.book_points import Point, notes_for_question
 from stronghouse.core.passages import WINDOW_CHARS, Passage, PassageRanker, passage_from
 from stronghouse.core.text_parts import part_at, part_starts, split_text
 from stronghouse.services.engine import ContextFullError, EngineError
@@ -21,17 +22,20 @@ from stronghouse.services.skills.files import READ_PART_CHARS
 from stronghouse.services.skills.text_files import existing_file, read_text, walk_files
 
 MAX_PASSAGES = 5
+MAX_NOTES = 3  # out-of-date notes per search, so they fit beside the passages
 BOOK_SUFFIXES = {".md", ".markdown", ".txt", ".text", ".rst", ".org", ".adoc"}
 
 # Called with (sections read, sections in total); may raise to stop the summary.
 Progress = Callable[[int, int], None]
+# Gives what the book check found out of date in a book, by title (docs/adr/0025-book-check.md).
+PointLookup = Callable[[str], list[Point]]
 
 
 class TextWriter(Protocol):
     def __call__(self, prompt: str, max_tokens: int) -> str: ...
 
 
-def find_passages(args: dict) -> str:
+def find_passages(args: dict, book_points: PointLookup = lambda _title: []) -> str:
     query = str(args["query"])
     ranker = PassageRanker(query)
     if not ranker.terms:
@@ -47,6 +51,8 @@ def find_passages(args: dict) -> str:
     best = ranker.best(MAX_PASSAGES)
     if not best:
         return f"No passages match. {searched} Try other words for the same thing."
+    titles_seen: set[str] = set()
+    notes_left = MAX_NOTES
     lines = [f"Best matches for: {query}. {searched}"]
     for number, ranked in enumerate(best, start=1):
         text = read_text(Path(ranked.source))
@@ -54,10 +60,21 @@ def find_passages(args: dict) -> str:
         passage = passage_from(text, ranked)
         part = part_at(starts, passage.offset + WINDOW_CHARS // 2)
         lines.append(_format(number, passage, part, len(starts)))
+        title = Path(ranked.source).stem
+        if title not in titles_seen:
+            titles_seen.add(title)
+            notes = notes_for_question(book_points(title), query)[:notes_left]
+            notes_left -= len(notes)
+            lines += notes
     lines.append(
         "In your answer, name the book and part each fact came from. "
         "If these passages do not answer the question, say so."
     )
+    if notes_left < MAX_NOTES:
+        lines.append(
+            "Where an OUT OF DATE note affects your answer, say what the book says, what has "
+            "changed, and give the note's source link."
+        )
     return "\n\n".join(lines)
 
 
@@ -89,8 +106,11 @@ def _format(number: int, passage: Passage, part: int, parts: int) -> str:
 class BookSummarizer:
     """Reads a whole text section by section with the loaded model."""
 
-    def __init__(self, write_text: TextWriter | None) -> None:
+    def __init__(
+        self, write_text: TextWriter | None, book_points: PointLookup = lambda _title: []
+    ) -> None:
         self._write_text = write_text
+        self._book_points = book_points
 
     def summarize_file(self, args: dict, on_progress: Progress) -> str:
         path = existing_file(resolve_path(args["path"]))
@@ -118,7 +138,8 @@ class BookSummarizer:
         read = f"All {len(sections)} sections were read."
         if silent:
             read = f"The model wrote nothing for {silent} of {len(sections)} sections."
-        return f"Summary of {path.stem}. {read}\n\n{summary}"
+        notes_lines = notes_for_question(self._book_points(path.stem), focus)
+        return "\n\n".join([f"Summary of {path.stem}. {read}", summary, *notes_lines])
 
     def _combine(
         self, title: str, notes: list[str], focus: str, on_progress: Progress, total: int
