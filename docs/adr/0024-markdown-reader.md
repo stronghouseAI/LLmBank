@@ -37,5 +37,5 @@ text. Their file names are long, with spaces and apostrophes.
 - Only common Markdown is handled. Nested tables, footnotes and HTML show as written.
 - Powers that lost their superscript in the conversion ("2256" for 2^256) are shown as they
   are in the file. They cannot be told apart from real numbers, so guessing could make the
-  text wrong. Only converting again from the original PDF can bring them back.
+  text wrong. Only converting again from the original PDF can bring them back (ADR 0025).
 - The guesses are tuned on short excerpts of the books, not the whole collection.
