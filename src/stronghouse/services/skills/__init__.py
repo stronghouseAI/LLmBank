@@ -13,6 +13,7 @@ import httpx
 
 from stronghouse.core.privacy import OFFLINE_REASON
 from stronghouse.core.skill_catalog import SKILLS, SkillCategory
+from stronghouse.services.converted_books import ConvertedBooks
 from stronghouse.services.skills import books, files, utility
 from stronghouse.services.skills.common import SkillError, resolve_path, run_program, truncate
 from stronghouse.services.skills.desktop import DesktopSkills, run_command
@@ -35,6 +36,7 @@ class SkillExecutor:
         is_offline: Callable[[], bool] = lambda: False,
         write_text: books.TextWriter | None = None,
         book_points: books.PointLookup = lambda _title: [],
+        converted: ConvertedBooks | None = None,
     ) -> None:
         self._add_note = add_note
         self._is_offline = is_offline
@@ -47,7 +49,9 @@ class SkillExecutor:
             "read_file": files.read_file,
             "list_folder": files.list_folder,
             "search_files": files.search_files,
-            "find_passages": partial(books.find_passages, book_points=book_points),
+            "find_passages": partial(
+                books.find_passages, book_points=book_points, converted=converted
+            ),
             "write_file": files.write_file,
             "move_file": files.move_file,
             "fetch_web_page": web.fetch_web_page,

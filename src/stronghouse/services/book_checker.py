@@ -27,6 +27,7 @@ from stronghouse.core.passages import PassageRanker, passage_from
 from stronghouse.core.privacy import PRIVATE_ON
 from stronghouse.core.text_parts import part_at, part_starts
 from stronghouse.services.approved_web import ApprovedWeb, SourceUnavailable
+from stronghouse.services.converted_books import ConvertedBooks
 from stronghouse.services.engine import (
     ContextFullError,
     EngineActivity,
@@ -86,6 +87,7 @@ class BookChecker:
         now: Callable[[], datetime] = lambda: datetime.now().astimezone(),
         clock: Callable[[], float] = time.monotonic,
         busy_poll_seconds: float = BUSY_POLL_SECONDS,
+        converted: ConvertedBooks | None = None,
     ) -> None:
         self._books_dir = books_dir
         self._notes = notes
@@ -97,6 +99,7 @@ class BookChecker:
         self._now = now
         self._clock = clock
         self._busy_poll = busy_poll_seconds
+        self._converted = converted or ConvertedBooks()
         self._watch = IdleWatch(engine, clock)
         self._retry_at = clock()
         self._lock = threading.Lock()
@@ -363,11 +366,14 @@ class BookChecker:
         """Title to file. Folders starting with "_", such as _set-aside, are left out."""
         if not self._books_dir.is_dir():
             return {}
-        books: dict[str, Path] = {}
+        found = []
         for path in walk_files(self._books_dir):
             folders = path.relative_to(self._books_dir).parts[:-1]
             if path.suffix.lower() in BOOK_SUFFIXES and not any(f.startswith("_") for f in folders):
-                books.setdefault(path.stem, path)
+                found.append(path)
+        books: dict[str, Path] = {}
+        for path in self._converted.prefer(found):
+            books.setdefault(path.stem, path)
         return books
 
     def _today(self) -> str:

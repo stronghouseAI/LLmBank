@@ -16,6 +16,7 @@ from stronghouse.core import book_summary
 from stronghouse.core.book_points import Point, notes_for_question
 from stronghouse.core.passages import WINDOW_CHARS, Passage, PassageRanker, passage_from
 from stronghouse.core.text_parts import part_at, part_starts, split_text
+from stronghouse.services.converted_books import ConvertedBooks
 from stronghouse.services.engine import ContextFullError, EngineError
 from stronghouse.services.skills.common import SkillError, resolve_path
 from stronghouse.services.skills.files import READ_PART_CHARS
@@ -35,12 +36,17 @@ class TextWriter(Protocol):
     def __call__(self, prompt: str, max_tokens: int) -> str: ...
 
 
-def find_passages(args: dict, book_points: PointLookup = lambda _title: []) -> str:
+def find_passages(
+    args: dict,
+    book_points: PointLookup = lambda _title: [],
+    converted: ConvertedBooks | None = None,
+) -> str:
     query = str(args["query"])
     ranker = PassageRanker(query)
     if not ranker.terms:
         raise SkillError("The question has no words to search for. Use the topic's key words.")
-    books, pdfs = _books_in(resolve_path(args["folder"]))
+    converted = converted or ConvertedBooks()
+    books, pdfs = _books_in(resolve_path(args["folder"]), converted)
     unreadable = 0
     for path in books:
         try:
@@ -48,6 +54,8 @@ def find_passages(args: dict, book_points: PointLookup = lambda _title: []) -> s
         except (OSError, SkillError):
             unreadable += 1
     searched = _searched_line(len(books) - unreadable, unreadable, pdfs)
+    if newer := sum(converted.holds(path) for path in books):
+        searched += f" {newer} of them newly converted from PDF."
     best = ranker.best(MAX_PASSAGES)
     if not best:
         return f"No passages match. {searched} Try other words for the same thing."
@@ -78,12 +86,12 @@ def find_passages(args: dict, book_points: PointLookup = lambda _title: []) -> s
     return "\n\n".join(lines)
 
 
-def _books_in(target: Path) -> tuple[list[Path], int]:
+def _books_in(target: Path, converted: ConvertedBooks) -> tuple[list[Path], int]:
     """The books to search, and how many PDFs were passed over."""
     if not target.is_dir():
         return [existing_file(target)], 0
     files = list(walk_files(target))
-    books = [path for path in files if path.suffix.lower() in BOOK_SUFFIXES]
+    books = converted.prefer(path for path in files if path.suffix.lower() in BOOK_SUFFIXES)
     return books, sum(path.suffix.lower() == ".pdf" for path in files)
 
 

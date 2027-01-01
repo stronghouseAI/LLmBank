@@ -6,9 +6,8 @@ import filecmp
 from collections.abc import Iterable
 from pathlib import Path
 
+from stronghouse.services.converted_books import MARKDOWN_SUFFIXES
 from stronghouse.services.skills.text_files import walk_files
-
-MARKDOWN_SUFFIXES = {".md", ".markdown"}
 
 
 def markdown_files(folders: Iterable[Path]) -> list[Path]:

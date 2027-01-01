@@ -20,6 +20,8 @@ _DEFAULT_DATA_DIR = Path.home() / ".local" / "share" / "stronghouse"
 _DEFAULT_READ_DIRS = "~/Desktop:~/Documents"
 # The Markdown books that `shai bookcheck` looks through (STRONGHOUSE_BOOKS_DIR).
 _DEFAULT_BOOKS_DIR = "~/Documents/ingest"
+# Books that tools/convert_book.py made from their PDFs (STRONGHOUSE_CONVERTED_BOOKS_DIR).
+_DEFAULT_CONVERTED_BOOKS_DIR = "~/Documents/books-converted"
 # Books per book check (STRONGHOUSE_BOOKCHECK_BOOKS).
 DEFAULT_BOOKS_PER_CHECK = 5
 GB = 1_000_000_000
@@ -64,6 +66,8 @@ class Settings:
     read_dirs: tuple[Path, ...] = ()
     # `shai bookcheck` reads the books here and never writes to it.
     books_dir: Path = Path(_DEFAULT_BOOKS_DIR)
+    # A book here is read instead of an older copy with the same title anywhere else.
+    converted_books_dir: Path | None = None
     books_per_check: int = DEFAULT_BOOKS_PER_CHECK
     # Start in private mode every time (STRONGHOUSE_PRIVATE), whatever was chosen last.
     private: bool = False
@@ -160,6 +164,9 @@ def load_settings(environ: dict[str, str] | None = None) -> Settings:
         else None,
         notify=_get("NOTIFY", "1").strip().lower() not in _OFF_WORDS,
         read_dirs=_parse_folders(_get("READ_DIRS", _DEFAULT_READ_DIRS)),
+        converted_books_dir=Path(
+            _get("CONVERTED_BOOKS_DIR", _DEFAULT_CONVERTED_BOOKS_DIR)
+        ).expanduser(),
         books_dir=Path(_get("BOOKS_DIR", _DEFAULT_BOOKS_DIR)).expanduser(),
         books_per_check=_parse_count(
             _get("BOOKCHECK_BOOKS", str(DEFAULT_BOOKS_PER_CHECK)), "BOOKCHECK_BOOKS"
