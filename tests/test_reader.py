@@ -129,6 +129,45 @@ def test_control_characters_cannot_reach_the_terminal():
     assert not any(char in "".join(shown(text)) for char in "\x1b\x07\x9b")
 
 
+# As pasted by phil from a real converted book; line ends are a reconstruction.
+REAL_PAGE = """After four rounds, differences look random to a human observer, and they are
+also almost random statistically as well, as shown here:
+d93bed6d a267bf47 760c2f9f 4a41d54b
+0e03d792 7340e010 119e6aa00 e90186af
+If the key can be recovered by performing any fewer than 2256 operations, the cipher
+Stream Ciphers 99
+
+100 Chapter 5
+bias if you have the correct guess of the partial key; hence, the bias serves as it.
+4 rounds
+Bias here
+Guess
+part of K
+Figure 5-13: The principle of the attack on Salsa20/8
+In the actual attack on Salsa20/8, in order to determine the correct guess, we need
+to guess 220 bits of the key.
+"""
+
+
+def test_real_page_marks_and_figure_words_are_dimmed():
+    for words in ("Stream Ciphers 99", "100 Chapter 5", "Bias here", "part of K"):
+        assert styles_of(REAL_PAGE, words) == ("dim",)
+
+
+def test_real_page_keeps_hex_rows_and_captions_apart():
+    lines = shown(REAL_PAGE, 200)
+    assert "    d93bed6d a267bf47 760c2f9f 4a41d54b" in lines
+    assert "Figure 5-13: The principle of the attack on Salsa20/8" in lines
+
+
+def test_lost_exponents_are_not_guessed():
+    assert "fewer than 2256 operations" in " ".join(shown(REAL_PAGE))
+
+
+def test_short_lines_without_a_figure_are_normal_text():
+    assert styles_of("Roses are red\nViolets are blue\nSugar is sweet", "Violets") == ()
+
+
 # ---------- the command ----------
 
 
@@ -167,6 +206,18 @@ def test_exact_name_wins_and_several_matches_ask(shai_read):
     assert code == 0 and "Linux Basics for Hackers" in out
     assert run("linux", answer="9")[0] == 1
     assert run(answer="")[0] == 0  # Enter cancels
+
+
+def test_the_same_book_in_two_folders_is_not_asked_about(shai_read):
+    run, books = shai_read
+    (books / "copy").mkdir()
+    copy = books / "copy" / "Long.md"
+    copy.write_bytes((books / "Long.md").read_bytes())
+    code, out = run("long")
+    assert code == 0 and "first line" in out
+    copy.write_text("a different edition")
+    code, out = run("long", answer="")
+    assert code == 0 and " 2  Long" in out
 
 
 def test_opens_a_path_with_the_apostrophe_typed_plainly(shai_read):

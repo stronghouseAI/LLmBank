@@ -214,6 +214,14 @@ Built-in graphics (such as a Radeon 780M) share the system's RAM. shai counts bo
 together, leaves room for the desktop, and refuses a load that would run the computer
 out of memory. A plain `shai load ID` picks the split; no extra flags are needed.
 
+## Converting PDF books
+
+`uv run tools/convert_book.py serious cryptography` converts one PDF from
+`~/Documents/books` to Markdown in `~/Documents/books-converted`. It keeps powers
+("2^256", not "2256"), marks code as code and leaves out page titles. The PDF and existing
+Markdown are not changed. `--from` and `--to` pick other folders. See
+`docs/adr/0025-convert-books-again.md`.
+
 ## Configuration
 
 All settings are environment variables (defined in one place, `src/stronghouse/config.py`):
@@ -267,6 +275,7 @@ src/stronghouse/
   core/       pure logic: offload planner, model profiling, launch args
   config.py   all settings
   app.py      wires everything together
+tools/        helpers run by hand, not part of the app
 ```
 
 Design decisions and their reasons are in [`docs/adr/`](docs/adr). The code

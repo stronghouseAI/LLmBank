@@ -17,7 +17,8 @@ text. Their file names are long, with spaces and apostrophes.
 - The layout is our own code (`core/markdown_view.py`), with rules for converted books:
   a `# ...` line that starts in lower case, looks like code or touches a line of code is
   shown as code; short lines and lines that look like code are not joined; page
-  numbers are dimmed.
+  numbers, running titles and words spilled out of a figure are dimmed.
+- The same book saved in two folders (same name and contents) counts as one file.
 - Files are never changed, and a wrong guess only affects looks. The only things not shown
   are Markdown symbols, code language labels and links to places other than the web.
 - `--part N` uses the same parts as `find_passages`, so an agent's citation can be opened.
@@ -34,4 +35,7 @@ text. Their file names are long, with spaces and apostrophes.
 ## Consequences
 
 - Only common Markdown is handled. Nested tables, footnotes and HTML show as written.
+- Powers that lost their superscript in the conversion ("2256" for 2^256) are shown as they
+  are in the file. They cannot be told apart from real numbers, so guessing could make the
+  text wrong. Only converting again from the original PDF can bring them back (ADR 0025).
 - The guesses are tuned on short excerpts of the books, not the whole collection.

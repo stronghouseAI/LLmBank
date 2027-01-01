@@ -20,7 +20,7 @@ from stronghouse.core.log_view import shorten_home
 from stronghouse.core.markdown_inline import Line
 from stronghouse.core.markdown_view import layout
 from stronghouse.core.text_parts import part_starts, part_text
-from stronghouse.services.markdown_files import markdown_files, matching
+from stronghouse.services.markdown_files import markdown_files, matching, without_copies
 from stronghouse.services.skills.common import SkillError
 from stronghouse.services.skills.files import READ_PART_CHARS
 from stronghouse.services.skills.text_files import existing_file, is_text, read_text
@@ -71,7 +71,7 @@ def _find(query: str, settings: Settings) -> Path | None:
     folders = [*settings.read_dirs, settings.jobs_output_dir]
     places = ", ".join(_short(folder) for folder in folders)
     found = markdown_files(folders)
-    matches = matching(found, query) if query else found
+    matches = without_copies(matching(found, query) if query else found)
     if not matches:
         wanted = f'has "{query}" in its name' if query else "was found"
         raise ReadError(f"No Markdown file {wanted}. Looked in: {places}. A full path works too.")

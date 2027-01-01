@@ -37,6 +37,15 @@ _QUOTE = re.compile(r" {0,3}>\s?(?!>>)")
 _TABLE_RULE = re.compile(r"\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
 _CELL_BREAK = re.compile(r"(?<!\\)\|")
 _PAGE_NUMBER = re.compile(r"\s*\d{1,4}\s*$")
+# A page's running title: "Stream Ciphers 99" at its foot or "100 Chapter 5" at its top.
+_TITLE_WORDS = (
+    r"[A-Z][\w'\u2019-]*(?:,? (?:[A-Z][\w'\u2019-]*|a|an|and|for|in|of|on|or|the|to|with))*"
+)
+_PAGE_FOOT = re.compile(rf"\s*{_TITLE_WORDS} \d{{2,4}}\s*$")
+_PAGE_TOP = re.compile(r"\s*\d{1,4} (?:Chapter|Appendix) \w{1,3}\s*$")
+_CAPTION = re.compile(r"\s*(?:Figure|Listing|Table) [\dA-Z]+(?:[-.]\d+)?: \S")
+_FIGURE = re.compile(r"\s*Figure [\dA-Z]+(?:[-.]\d+)?: \S")
+_MIN_FIGURE_LABELS = 3
 _CODE = re.compile(
     r"\s*(?:"
     r"(?:\$|>>>|\.\.\.) \S"  # a prompt
@@ -47,6 +56,7 @@ _CODE = re.compile(
     r"|(?:else|try|finally):\s*$"
     r"|(?:import|from) [\w.]+(?: import .*| as \w+)?\s*$"
     r"|(?:print|printf|echo|puts) [\"'$]"
+    r"|(?=.*\d)[0-9a-f]{6,}(?: [0-9a-f]{6,})+\s*$"  # a row of hex
     r"|#(?:include|define|ifdef|ifndef|endif)\b"
     r"|.*[{}]\s*$"
     r"|(?:.*[=()\[\]<>].*|\S+(?: \S+){0,2});\s*$"
@@ -266,7 +276,7 @@ class _Layout:
             if kind == "code":
                 indent = CODE_INDENT if prefix == rest else ""
                 shown = [[Span(indent + line, ("cyan",))]]
-            elif kind == "page":
+            elif kind == "aside":
                 shown = [[Span(line.strip(), ("dim",))]]
             else:
                 room = max(self.width - line_width(rest), _MIN_TEXT_WIDTH)
@@ -278,19 +288,20 @@ class _Layout:
 
 def _reflow(source: list[str]) -> list[tuple[str, str]]:
     """Join lines that were only broken to fit a page. Returns (text, kind) pairs, where
-    kind is "text", "code" or "page"."""
+    kind is "text", "code" or "aside" (page numbers and titles, words out of a figure)."""
     joined: list[tuple[str, str]] = []
     can_join = False
+    labels = _figure_labels(source)
     for index, line in enumerate(source):
-        if _PAGE_NUMBER.match(line):
-            joined.append((line, "page"))
+        if index in labels or _is_page_mark(source, index):
+            joined.append((line, "aside"))
             can_join = False
         elif looks_like_code(line) or _is_inside_code(source, index, joined):
             joined.append((line.rstrip(), "code"))
             can_join = False
         else:
             text = line.strip()
-            if can_join:
+            if can_join and not _starts_apart(source, index):
                 before = joined[-1][0]
                 hyphenated = before[-2:-1].isalpha() and before[-1] == "-" and text[0].islower()
                 joined[-1] = (before + ("" if hyphenated else " ") + text, "text")
@@ -298,6 +309,47 @@ def _reflow(source: list[str]) -> list[tuple[str, str]]:
                 joined.append((text, "text"))
             can_join = len(text) >= _FULL_LINE_CHARS and not line.endswith("  ")
     return joined
+
+
+def _is_page_mark(source: list[str], index: int) -> bool:
+    """A page number, or the title printed with it on the first or last line of a page."""
+    line = source[index]
+    return (
+        _PAGE_NUMBER.match(line) is not None
+        or (index == 0 and _PAGE_TOP.match(line) is not None)
+        or (index == len(source) - 1 > 0 and _PAGE_FOOT.match(line) is not None)
+    )
+
+
+def _figure_labels(source: list[str]) -> set[int]:
+    """Lines just above a figure's caption that are words out of the drawing."""
+    labels: set[int] = set()
+    for index, line in enumerate(source):
+        if not _FIGURE.match(line):
+            continue
+        start = index
+        while start > 0 and _may_be_label(source[start - 1]):
+            start -= 1
+        if index - start >= _MIN_FIGURE_LABELS:
+            labels.update(range(start, index))
+    return labels
+
+
+def _may_be_label(line: str) -> bool:
+    text = line.strip()
+    return (
+        len(text) < _FULL_LINE_CHARS
+        and not text.endswith((".", ":", ";", ","))
+        and not _CAPTION.match(text)
+        and not looks_like_code(text)
+    )
+
+
+def _starts_apart(source: list[str], index: int) -> bool:
+    """Whether a line is a caption, or a new sentence right after one."""
+    if _CAPTION.match(source[index]):
+        return True
+    return _CAPTION.match(source[index - 1]) is not None and source[index].lstrip()[0].isupper()
 
 
 def _is_inside_code(source: list[str], index: int, before: list[tuple[str, str]]) -> bool:
