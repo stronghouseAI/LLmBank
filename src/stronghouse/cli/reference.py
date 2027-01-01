@@ -109,6 +109,19 @@ SECTIONS: list[tuple[str, list[tuple[str, str]]]] = [
         ],
     ),
     (
+        "BOOK CHECK  out-of-date advice in your books (the books are never changed)",
+        [
+            ("bookcheck", "Whether it is running, and when it last finished"),
+            ("bookcheck run", "Check the next 5 books now, security books first"),
+            ("  --books N", "Check N books instead"),
+            ("bookcheck weekly on / off", "Let it run by itself once a week, without asking"),
+            ("bookcheck stop", "Stop a running check"),
+            ("bookcheck report", "Read the latest report: only what is new"),
+            ("bookcheck notes WORDS", "Everything noted about one book"),
+            ("bookcheck sites", "The only websites it may open"),
+        ],
+    ),
+    (
         "SYSTEM",
         [
             ("status", "Engine state, loaded model and its plan, GPU and memory"),

@@ -72,6 +72,14 @@ class EngineStatus:
 
 
 @dataclass(frozen=True)
+class EngineActivity:
+    """Whether the engine is answering someone, and the ids of the latest requests."""
+
+    busy: bool
+    requests: tuple[int, ...]
+
+
+@dataclass(frozen=True)
 class BenchmarkResult:
     prompt_tokens_per_second: float
     generated_tokens_per_second: float
@@ -312,6 +320,22 @@ class EngineController:
             raise ContextFullError("The conversation no longer fits the model's context.")
         response.raise_for_status()
         return response.json()["choices"][0]
+
+    def activity(self) -> EngineActivity:
+        """What llama-server's slots are doing, whoever sent the requests.
+
+        Raises:
+            EngineError: if this build does not report it.
+            httpx.HTTPError: if the engine does not answer.
+        """
+        response = self._http.get(f"{self.base_url}/slots", timeout=10.0)
+        slots = response.json() if response.status_code == httpx.codes.OK else None
+        if not isinstance(slots, list):
+            raise EngineError("This llama-server does not report its activity.")
+        return EngineActivity(
+            busy=any(slot.get("is_processing") for slot in slots),
+            requests=tuple(slot.get("id_task", -1) for slot in slots),
+        )
 
     def render_prompt(self, payload: dict) -> str:
         """The exact text the model reads for this request, from llama-server's own
