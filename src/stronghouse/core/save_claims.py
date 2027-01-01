@@ -41,14 +41,34 @@ _PATH = re.compile(
 )
 _INPUT_PATH = re.compile(r"\b(?:of|from|about|for|reading)\s+[\W_]*$", re.IGNORECASE)
 _LIST_LINE = re.compile(r"^[\s\W\d]*~?/")
+# Text the agent shows rather than says: code blocks (also unclosed), quotes, sample output.
+_FENCE = re.compile(
+    r"^[ \t]*(?P<mark>`{3,}|~{3,})[^\n]*\n(?P<body>.*?)(?:^[ \t]*(?P=mark)[^\n]*$|\Z)",
+    re.MULTILINE | re.DOTALL,
+)
+_BLOCK_QUOTE = re.compile(r"^[ \t]*>.*$", re.MULTILINE)
+_INLINE_QUOTE = re.compile(
+    r"""`(?!~?/)[^`\n]*\s[^`\n]*`|"(?!~?/)[^"\n]*\s[^"\n]*"|\u201c[^\u201d\n]*\s[^\u201d\n]*\u201d"""
+)
+_IMPERSONAL = ("perfect", "passive", "success")  # groups of _CLAIM
+_SAVE_REQUEST = re.compile(
+    r"\bsav(?:e|ing)\b|\b(?:write|create|make|generate|export|store|put|move|copy|rename)\b"
+    r"(?=.*(?:\b(?:files?|reports?|documents?|desktop|downloads|folder)\b|\.\w{2,4}\b|~?/\w))",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
 class SaveClaim:
-    """One statement that something was saved. `paths` is empty when it named none."""
+    """One statement that something was saved. `paths` is empty when it named none.
+
+    `impersonal` marks "it has been saved", which can also describe what a program
+    does, unlike "I saved it".
+    """
 
     sentence: str
     paths: list[str] = field(default_factory=list)
+    impersonal: bool = False
 
 
 class SaveAttempt(StrEnum):
@@ -76,18 +96,41 @@ class FileReport:
 
 
 def find_save_claims(text: str) -> list[SaveClaim]:
-    """Statements in `text` that a file was saved, created, moved or copied."""
+    """Statements in `text` that a file was saved, created, moved or copied.
+
+    Code blocks and quoted text are skipped: they show something, they do not claim it.
+    """
     claims = []
-    for sentence in _sentences(text):
+    for sentence in _sentences(_without_quoted_text(text)):
         found = _CLAIM.search(sentence)
         if not found or _NOT_A_CLAIM.search(sentence[: found.end()]):
             continue
-        verb = next(word for word in found.groups() if word)
+        kind, verb = next((name, word) for name, word in found.groupdict().items() if word)
         paths = _paths_after(sentence, found.end(), moved=bool(re.fullmatch(_MOVED, verb, re.I)))
         about_a_file = _FILE_WORDS.search(sentence) and not _OTHER_PLACES.search(sentence)
         if paths or about_a_file:
-            claims.append(SaveClaim(sentence.strip(), paths))
+            claims.append(SaveClaim(sentence.strip(), paths, kind in _IMPERSONAL))
     return claims
+
+
+def asks_for_a_file(text: str) -> bool:
+    """True when a task, or an agent's job, asks for something to be saved."""
+    return any(
+        not _NOT_A_CLAIM.search(sentence[: found.start()])
+        for sentence in _BREAK.split(text)
+        if (found := _SAVE_REQUEST.search(sentence))
+    )
+
+
+def _without_quoted_text(text: str) -> str:
+    text = _FENCE.sub(_paths_only, text)
+    return _INLINE_QUOTE.sub(" ", _BLOCK_QUOTE.sub("", text))
+
+
+def _paths_only(fence: re.Match) -> str:
+    """Keep a code block that only lists paths, as in "I saved it to:" and then the path."""
+    lines = [line for line in fence["body"].splitlines() if line.strip()]
+    return "\n".join(lines) if all(_LIST_LINE.match(line) for line in lines) else ""
 
 
 def _sentences(text: str) -> list[str]:

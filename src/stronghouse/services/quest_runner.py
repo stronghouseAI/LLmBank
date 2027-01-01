@@ -37,7 +37,12 @@ from stronghouse.core.agents import (
     temperature_for,
     tool_definitions,
 )
-from stronghouse.core.save_claims import SaveClaim, correction_prompt, find_save_claims
+from stronghouse.core.save_claims import (
+    SaveClaim,
+    asks_for_a_file,
+    correction_prompt,
+    find_save_claims,
+)
 from stronghouse.services.engine import ContextFullError, EngineError
 from stronghouse.services.file_receipts import FileReceipts
 from stronghouse.services.skills import SkillError, SkillExecutor
@@ -213,10 +218,10 @@ class QuestRunner:
                 self._log(live, final_kind, agent.name, turn.content)
                 if is_worker:
                     # A vague second answer must not hide an earlier claim.
-                    live.claims = find_save_claims(turn.content) or live.claims
+                    live.claims = self._claims_in(live, agent, turn.content) or live.claims
                 if may_correct and steps_left >= STEPS_NEEDED_TO_CORRECT:
                     may_correct = False  # once: a model that ignores it would only loop
-                    if self._ask_to_correct(live, messages):
+                    if self._ask_to_correct(live, agent, messages):
                         continue
                 return turn.content
             if turn.content.strip():
@@ -256,8 +261,18 @@ class QuestRunner:
         if live.quest.steps[-1].text != text:
             self._log(live, StepKind.MESSAGE, "shai", text)
 
-    def _ask_to_correct(self, live: _LiveQuest, messages: list[dict]) -> bool:
+    def _claims_in(self, live: _LiveQuest, agent: Agent, text: str) -> list[SaveClaim]:
+        """The saves an answer claims. Where no file was wanted, only the agent's own count:
+        "the key has been saved in ..." is then most likely an explanation."""
+        claims = find_save_claims(text)
+        if _file_was_wanted(live, agent):
+            return claims
+        return [claim for claim in claims if not claim.impersonal]
+
+    def _ask_to_correct(self, live: _LiveQuest, agent: Agent, messages: list[dict]) -> bool:
         """Tell the agent about a save it only claimed. False if there is nothing to fix."""
+        if not _file_was_wanted(live, agent):
+            return False  # a second full answer is slow, and no file is missing
         missing = live.receipts.unbacked(live.claims)
         if missing is None or live.receipts.was_denied:
             return False  # after a "no" from the user, do not push the agent to ask again
@@ -342,6 +357,12 @@ def _forget_oldest_result(messages: list[dict]) -> bool:
             message["content"] = FORGOTTEN_RESULT
             return True
     return False
+
+
+def _file_was_wanted(live: _LiveQuest, agent: Agent) -> bool:
+    """True if the task or the agent's job asks for a file, or the agent tried to save one."""
+    asked = asks_for_a_file(live.quest.task) or asks_for_a_file(agent.personality)
+    return asked or live.receipts.was_tried
 
 
 def _assistant_message(turn: ModelTurn) -> dict:

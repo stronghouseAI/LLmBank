@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from stronghouse.core.agents import QuestState, StepKind
-from stronghouse.core.save_claims import find_save_claims
+from stronghouse.core.save_claims import asks_for_a_file, find_save_claims
 from stronghouse.services.file_receipts import FileReceipts
 from stronghouse.services.quest_runner import QuestRunner
 from stronghouse.services.skills import SkillExecutor
@@ -34,6 +34,8 @@ Content:
         ("I saved a summary of /x/in.txt to ~/out.txt.", ["~/out.txt"]),
         ("I moved /x/a.txt to /y/a.txt.", ["/y/a.txt"]),
         ("Done, file written.", []),
+        ("I saved it to:\n```\n/x/a.txt\n```", ["/x/a.txt"]),
+        ('I saved the file "my report.txt".', []),
         ("I have successfully saved the report on your Desktop.", []),
     ],
 )
@@ -55,10 +57,31 @@ def test_claims_are_found(text, paths):
         "I've saved a note in my journal.",
         "I read /x/a.txt. It says blue.",
         "See https://example.org/files for more.",
+        "Run it:\n```\n$ tool\nYour report has been saved in /x/a.txt.\n```\nThat is all.",
+        "Run it:\n~~~\nThe file was saved to /x/a.txt.",  # cut off before the closing fence
+        "> I saved the file to /x/a.txt.\n\nThat is from the book.",
+        'It prints "The file has been saved to /x/a.txt" and stops.',
+        "It prints `file saved to /x/a.txt` and stops.",
     ],
 )
 def test_other_sentences_are_not_claims(text):
     assert find_save_claims(text) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("List my Downloads and save the report to /x/a.txt", True),
+        ("Find every PDF in ~/Documents and list them. Write it to ~/pdfs.txt", True),
+        ("Write a report on my Desktop", True),
+        ("Look through folders and write clear reports.", True),
+        ("Search /home/phil/Documents/ingest and answer: how do I set up SSH keys?", False),
+        ("Summarise /x/a.txt. Do not save anything.", False),
+        ("Write a haiku about rain", False),
+    ],
+)
+def test_save_requests_are_recognised(text, expected):
+    assert asks_for_a_file(text) is expected
 
 
 # ----- against the disk -----
@@ -124,12 +147,12 @@ def store(tmp_path: Path):
     agent_store.close()
 
 
-def run_task(store: AgentStore, turns, answers=(), **agent_changes):
+def run_task(store: AgentStore, turns, answers=(), task="Save a report", **agent_changes):
     """Play a scripted task, answering each permission request in turn."""
     agent = store.save_agent(make_agent(**agent_changes))
     model = ScriptedModel(turns)
     runner = QuestRunner(store, model, SkillExecutor(store.add_note))
-    quest = runner.start("Save a report", [agent.id])
+    quest = runner.start(task, [agent.id])
     for approve in answers:
         wait_for_state(runner, quest.id, QuestState.WAITING_APPROVAL)
         runner.decide(quest.id, approve=approve)
@@ -164,6 +187,33 @@ def test_real_save_with_a_chatty_answer_gets_no_warning(store: AgentStore, tmp_p
     )
     assert len(model.calls) == 2  # no needless correction
     assert done.files.warning is None and len(done.files.saved) == 1
+
+
+HOW_TO = "Search /home/phil/Documents/ingest and answer: how do I set up SSH keys on Linux?"
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        # phil's run, 2027-01-01: sample output quoted from a book.
+        "## 1. Generate a key pair\n\nRun `ssh-keygen` from a terminal:\n\n```\n$ ssh-keygen\n"
+        "Your identification has been saved in /home/xxx/.ssh/id_rsa.\n"
+        "Your public key has been saved in /home/xxx/.ssh/id_rsa.pub.\n```\n\n"
+        "This creates two files: `id_rsa` is the **private** key.",
+        # The same words outside a code block.
+        "Afterwards your key has been saved in /home/xxx/.ssh/id_rsa.",
+    ],
+)
+def test_explaining_a_program_is_not_a_claim(store: AgentStore, answer):
+    done, model = run_task(store, [say(answer)], task=HOW_TO)
+    assert len(model.calls) == 1  # no second answer
+    assert done.files.warning is None
+
+
+def test_unasked_false_claim_warns_without_a_second_answer(store: AgentStore):
+    done, model = run_task(store, [say("I've saved the report to /x/a.txt.")], task=HOW_TO)
+    assert len(model.calls) == 1
+    assert "/x/a.txt" in done.files.warning
 
 
 def test_agent_that_keeps_claiming_gets_a_warning(store: AgentStore, tmp_path: Path):

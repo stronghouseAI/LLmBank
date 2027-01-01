@@ -37,6 +37,10 @@ class FileReceipts:
         self._ran_commands = False
 
     @property
+    def was_tried(self) -> bool:
+        return self._attempt is not SaveAttempt.NONE
+
+    @property
     def was_denied(self) -> bool:
         return self._attempt is SaveAttempt.DENIED
 
