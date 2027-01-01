@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from stronghouse.core.freshness_sources import Topic
 from stronghouse.core.passages import query_terms
@@ -112,11 +112,22 @@ def render_notes(title: str, points: list[Point], checked: str) -> str:
 
 
 @dataclass(frozen=True)
+class Judgement:
+    """One question the model answered about a book's advice."""
+
+    subject: str
+    part: int  # where the first passage it read is
+    outdated: bool
+
+
+@dataclass(frozen=True)
 class CheckedBook:
     title: str
     points: list[Point]
     new: list[Point]
     problems: list[str]  # subjects that could not be checked, and why
+    # What the model was asked about and answered; empty if no passage needed its judgement.
+    judged: list[Judgement] = field(default_factory=list)
 
 
 def render_report(books: list[CheckedBook], date: str, stopped: str | None) -> str:
@@ -132,10 +143,22 @@ def render_report(books: list[CheckedBook], date: str, stopped: str | None) -> s
     quiet = [book.title for book in books if not book.new]
     if quiet:
         lines += ["", "## Checked, nothing new", "", *(f"- {title}" for title in quiet)]
+    lines += ["", "## What the model judged", "", *_judgement_lines(books)]
     problems = [f"- {book.title}: {problem}" for book in books for problem in book.problems]
     if problems:
         lines += ["", "## Could not be checked this time", "", *problems]
     return "\n".join(lines) + "\n"
+
+
+def _judgement_lines(books: list[CheckedBook]) -> list[str]:
+    """Every answer, the "still fine" ones too, so the person can check the model."""
+    lines = [
+        f"- {book.title}, part {item.part}: {item.subject}. "
+        f"Answer: {'out of date' if item.outdated else 'still fine'}."
+        for book in books
+        for item in book.judged
+    ]
+    return lines or ["No passage in these books needed the model's judgement."]
 
 
 def summary_line(books: int, new: int) -> str:

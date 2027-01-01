@@ -333,6 +333,18 @@ def test_notes_and_report_name_the_source_and_date(setup: Setup):
     assert "shai bookcheck report" in setup.notified[0]
 
 
+def test_the_report_shows_what_the_model_judged(setup: Setup):
+    filler = "Some other words here.\n" * 400
+    setup.add("Web Security.md", filler + MD5_ADVICE + "\n" + filler)
+    setup.run()
+    report = setup.notes.latest_report().read_text()
+    subject = TOPIC["password-hashing"].headline
+    assert f"- Web Security, part 2: {subject}. Answer: still fine." in report
+    (setup.books / "Web Security.md").write_text("Nothing on the list.")
+    setup.run()
+    assert "No passage in these books needed" in setup.notes.latest_report().read_text()
+
+
 def test_the_next_report_only_has_what_is_new(setup: Setup):
     setup.add("Ubuntu 10.04.md", "text")
     setup.run()
