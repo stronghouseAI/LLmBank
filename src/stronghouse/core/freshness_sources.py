@@ -43,7 +43,8 @@ class Topic:
     book_query: str  # finds the book's passages about it
     book_pattern: re.Pattern[str]  # a quote from the book must match this
     source_query: str
-    source_pattern: re.Pattern[str]  # a quote from the page must match this
+    # A quote from the page must match this, so that it says what changed.
+    source_pattern: re.Pattern[str]
     address: str  # what shai downloads
     page: str  # what the person opens; usually the same
 
@@ -111,7 +112,7 @@ TOPICS: tuple[Topic, ...] = (
         "sha1 sha-1 hash digest signature",
         _pattern(r"sha-?1\b"),
         "sha-1 end of useful life phased out december 31 2030",
-        _pattern(r"sha-1"),
+        _pattern(r"phased out|end of its useful life|retire|migrate"),
         "https://www.nist.gov/news-events/news/2022/12/nist-retires-sha-1-cryptographic-algorithm",
         "https://www.nist.gov/news-events/news/2022/12/nist-retires-sha-1-cryptographic-algorithm",
     ),
@@ -121,7 +122,7 @@ TOPICS: tuple[Topic, ...] = (
         "wep wpa tkip wireless encryption access point",
         _pattern(r"\bwep\b|\bwpa\b|\btkip\b"),
         "wep wpa tkip replaced wpa2 wpa3",
-        _pattern(r"\bwep\b|\bwpa\b|\btkip\b"),
+        _pattern(r"replaced|vulnerab|limited protection|should not|only devices supporting"),
         "https://www.wi-fi.org/faq/what-are-legacy-protocols",
         "https://www.wi-fi.org/faq/what-are-legacy-protocols",
     ),
@@ -131,7 +132,7 @@ TOPICS: tuple[Topic, ...] = (
         "ssh dsa key ssh-keygen id_dsa ssh-dss",
         _pattern(r"\bdsa\b|ssh-dss|id_dsa"),
         "ssh-dss dsa public key algorithm weak disable",
-        _pattern(r"ssh-dss|\bdsa\b"),
+        _pattern(r"weak|disable|recommend against"),
         "https://www.openssh.org/legacy.html",
         "https://www.openssh.org/legacy.html",
     ),
@@ -142,8 +143,8 @@ TOPICS: tuple[Topic, ...] = (
         _pattern(r"mysql_\w+"),
         "extension deprecated php 5.5.0 removed php 7.0.0 mysqli pdo_mysql",
         _pattern(r"deprecated|removed"),
-        "https://www.php.net/manual/en/book.mysql.php",
-        "https://www.php.net/manual/en/book.mysql.php",
+        "https://www.php.net/manual/extensions/book.mysql.php",
+        "https://www.php.net/manual/extensions/book.mysql.php",
     ),
     Topic(
         "iptables",
