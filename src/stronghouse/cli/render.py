@@ -11,6 +11,8 @@ import sys
 _STYLES = {
     "bold": "1",
     "dim": "2",
+    "italic": "3",
+    "underline": "4",
     "green": "32",
     "yellow": "33",
     "red": "31",

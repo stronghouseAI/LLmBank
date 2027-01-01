@@ -16,6 +16,8 @@ from stronghouse.core.models import GpuBackend, MemorySpeedOverrides
 
 ENV_PREFIX = "STRONGHOUSE_"
 _DEFAULT_DATA_DIR = Path.home() / ".local" / "share" / "stronghouse"
+# Folders `shai read` searches, separated by ":" like PATH (STRONGHOUSE_READ_DIRS).
+_DEFAULT_READ_DIRS = "~/Desktop:~/Documents"
 GB = 1_000_000_000
 # Read speeds for speed estimates (STRONGHOUSE_GPU_GBPS / _RAM_GBPS / _DISK_GBPS) are
 # optional; unset, core/machine_profile.py picks them for the detected hardware.
@@ -54,6 +56,8 @@ class Settings:
     jobs_dir: Path | None = None
     # Show a desktop notification (notify-send) when a background job finishes.
     notify: bool = True
+    # `shai read` looks for Markdown files under these folders, and in jobs_output_dir.
+    read_dirs: tuple[Path, ...] = ()
     # Start in private mode every time (STRONGHOUSE_PRIVATE), whatever was chosen last.
     private: bool = False
 
@@ -143,8 +147,13 @@ def load_settings(environ: dict[str, str] | None = None) -> Settings:
         if env.get(ENV_PREFIX + "JOBS_DIR")
         else None,
         notify=_get("NOTIFY", "1").strip().lower() not in _OFF_WORDS,
+        read_dirs=_parse_folders(_get("READ_DIRS", _DEFAULT_READ_DIRS)),
         private=_get("PRIVATE", "0").strip().lower() not in ("", *_OFF_WORDS),
     )
+
+
+def _parse_folders(raw: str) -> tuple[Path, ...]:
+    return tuple(Path(part).expanduser() for part in raw.split(os.pathsep) if part.strip())
 
 
 def _parse_backend(raw: str) -> GpuBackend | None:

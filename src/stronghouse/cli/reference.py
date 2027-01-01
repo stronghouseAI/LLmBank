@@ -100,6 +100,15 @@ SECTIONS: list[tuple[str, list[tuple[str, str]]]] = [
         ],
     ),
     (
+        "READ  Markdown files, nicely formatted (the file is never changed)",
+        [
+            ("read", "Your newest Markdown files, to pick one by number"),
+            ("read WORDS", "Open a file by words from its name, e.g. shai read bitcoin summary"),
+            ("read PATH", "Open this file"),
+            ("  --part N", "Only part N, the number agents give when they cite a book"),
+        ],
+    ),
+    (
         "SYSTEM",
         [
             ("status", "Engine state, loaded model and its plan, GPU and memory"),
@@ -131,6 +140,7 @@ EXAMPLES = [
         "or build it in one line",
     ),
     ('shai agentvault run Newsie "UK headlines into ~/Documents/news.md"', "run an agent"),
+    ("shai read serious cryptography --part 46", "read the passage an agent cited"),
 ]
 
 
