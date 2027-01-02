@@ -590,6 +590,18 @@ function replyView(bubble) {
     // append() adds a new text node instead of rewriting the text, so a selection the
     // user made in the reply survives while more of it streams in.
     addAnswer(text) { finishThinking(); answer.append(text); },
+    // The app stopped a reply that kept repeating itself: cut the surplus copies, counted
+    // in whole characters as Python does, so they do not feed a loop in the next reply.
+    stopLoop({ field, drop }) {
+      finishThinking();
+      if (field === "content") {
+        answer.replaceChildren(Array.from(answer.textContent).slice(0, -drop || undefined).join("").trimEnd());
+      }
+      const note = document.createElement("p");
+      note.className = "muted loop-note";
+      note.textContent = "Stopped: the model was stuck repeating itself. Ask again, or try another model if it keeps happening.";
+      answer.after(note);
+    },
     answer: () => answer.textContent,
     thought: () => thought,
     end(note) { finishThinking(); clearInterval(timer); if (note) answer.append(note); addCopyButton(bubble, answer); },
@@ -775,6 +787,7 @@ async function streamReply(view, body, signal) {
       const event = parseStreamLine(line);
       if (!event) continue;
       if (event.error) throw new Error(event.error.message || "The engine reported an error.");
+      if (event.loop) { view.stopLoop(event.loop); continue; }
       const delta = event.choices?.[0]?.delta ?? {};
       if (delta.reasoning_content) view.addThought(delta.reasoning_content);
       if (delta.content) addContent(delta.content);

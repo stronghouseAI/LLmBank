@@ -45,7 +45,10 @@ class ApiClient:
         return self._check(self._http.delete(f"/api{path}"))
 
     def stream_chat(self, body: dict) -> Iterator[dict]:
-        """Yield each streamed delta ({"content": ...} or {"reasoning_content": ...})."""
+        """Yield each streamed delta ({"content": ...} or {"reasoning_content": ...}).
+
+        A reply the app stopped for repeating itself ends with {"loop": {"field", "drop"}}.
+        """
         with self._http.stream("POST", "/api/chat", json=body) as response:
             if response.status_code >= 400:
                 response.read()
@@ -53,7 +56,11 @@ class ApiClient:
             for line in response.iter_lines():
                 if not line.startswith("data: ") or "[DONE]" in line:
                     continue
-                choices = json.loads(line[6:]).get("choices") or [{}]
+                event = json.loads(line[6:])
+                if "loop" in event:
+                    yield {"loop": event["loop"]}
+                    continue
+                choices = event.get("choices") or [{}]
                 yield choices[0].get("delta") or {}
 
     @staticmethod
