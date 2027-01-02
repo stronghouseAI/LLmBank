@@ -75,6 +75,13 @@ def test_system_prompt_includes_identity_and_journal():
     assert "/home/phil/Downloads" in prompt  # so agents stop guessing "/Downloads"
 
 
+def test_prompt_allows_folders_outside_the_home_folder():
+    prompt = system_prompt_for(make_agent(), [], "/home/phil")
+    assert "/home/phil/Downloads" in prompt
+    assert "paths starting with /home/phil" not in prompt
+    assert "outside the home folder" in prompt
+
+
 def test_agent_card_round_trip_drops_unknown_skills():
     card = agent_to_card(make_agent(xp=500))
     assert "xp" not in card
