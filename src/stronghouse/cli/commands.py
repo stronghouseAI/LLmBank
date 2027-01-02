@@ -54,6 +54,7 @@ from stronghouse.core.privacy import (
     PRIVATE_ON,
 )
 from stronghouse.core.project_docs import project_context, select_sections
+from stronghouse.core.skill_catalog import missing_arguments_error
 from stronghouse.core.text_tool_calls import (
     TEXT_RESULT,
     find_text_tool_calls,
@@ -521,6 +522,10 @@ def _run_tool_call(api: ApiClient, call: WebCall, options: ChatOptions) -> str:
         print(paint(f"\nThe model asked for '{call.name}', which chat cannot use.", "dim"))
         return f"There is no tool called {call.name}. Answer without it."
     arguments = call.parsed_arguments()
+    problem = missing_arguments_error(call.name, arguments)
+    if problem:
+        print(paint(f"\nThe model used {call.name} without saying on what. Skipped.", "dim"))
+        return problem
     print(paint("\n" + kind.heading, "yellow", "bold"))
     print("  " + kind.describe(call.name, arguments))
     try:

@@ -387,6 +387,18 @@ def test_saying_no_keeps_files_private(shai):
     assert "did not allow" in services.engine.chat_bodies[-1]["messages"][-1]["content"]
 
 
+def test_a_file_call_without_a_path_is_skipped_without_asking(shai):
+    run, services = shai
+    run("load", "qwen3")
+    services.skills = FakeSkills()
+    empty = '<tool_call>{"name": "read_file", "arguments": {}}</tool_call>'
+    services.engine.replies = [[{"content": empty}], [{"content": "Which file?"}]]
+    code, out = run("ask", "--files", "read it", answers=[])
+    assert code == 0 and "Skipped." in out and "Which file?" in out
+    assert services.skills.calls == []
+    assert "Missing argument: path" in services.engine.chat_bodies[-1]["messages"][-1]["content"]
+
+
 def test_tools_that_are_not_switched_on_are_never_run(shai):
     run, services = shai
     run("load", "qwen3")

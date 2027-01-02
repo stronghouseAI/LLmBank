@@ -118,3 +118,16 @@ SKILLS: dict[str, SkillSpec] = {
                   _schema([]), False, _U),
     ]
 }  # fmt: skip
+
+
+def missing_arguments_error(name: str, arguments: dict) -> str | None:
+    """What to tell the model when its call lacks a required argument, or None if it is fine.
+
+    Checked before the user is asked, so nobody approves an action that can only fail.
+    """
+    schema = SKILLS[name].parameters
+    missing = [key for key in schema["required"] if arguments.get(key) is None]
+    if not missing:
+        return None
+    details = "; ".join(f"{key} ({schema['properties'][key]['description']})" for key in missing)
+    return f"Error: {name} did not run. Missing argument: {details}. Call it again with that."

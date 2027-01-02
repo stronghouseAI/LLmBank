@@ -43,6 +43,7 @@ from stronghouse.core.save_claims import (
     correction_prompt,
     find_save_claims,
 )
+from stronghouse.core.skill_catalog import missing_arguments_error
 from stronghouse.services.engine import ContextFullError, EngineError
 from stronghouse.services.file_receipts import FileReceipts
 from stronghouse.services.skills import SkillError, SkillExecutor
@@ -294,6 +295,11 @@ class QuestRunner:
             return "Arguments must be a JSON object."
 
         self._log(live, StepKind.TOOL_CALL, agent.name, _describe_call(name, arguments))
+        problem = missing_arguments_error(name, arguments)
+        if problem:
+            live.receipts.failed(name, problem.removeprefix("Error: "))
+            self._log(live, StepKind.TOOL_RESULT, agent.name, problem)
+            return problem
         if SKILLS[name].needs_approval and not self._ask_permission(live, agent, name, arguments):
             self._log(live, StepKind.APPROVAL, "you", "Denied")
             live.receipts.denied(name)
