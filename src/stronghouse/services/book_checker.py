@@ -19,7 +19,7 @@ from typing import Protocol
 import httpx
 
 from stronghouse.core import book_points
-from stronghouse.core.book_points import CheckedBook, Point
+from stronghouse.core.book_points import CheckedBook, Judgement, Point
 from stronghouse.core.book_queue import BookRecord, is_due, pick_books
 from stronghouse.core.freshness_sources import PRODUCTS, TOPICS, Product, Topic
 from stronghouse.core.lifecycle import end_of_support, parse_releases, versions_used
@@ -254,6 +254,7 @@ class BookChecker:
         known = {point.key: point for point in self._notes.points(title)}
         found: list[Point] = []
         problems: list[str] = []
+        judged: list[Judgement] = []
         for product in PRODUCTS:
             self._stop_if_needed()
             try:
@@ -268,7 +269,7 @@ class BookChecker:
         for topic in TOPICS:
             self._stop_if_needed()
             try:
-                point = self._topic_point(title, text, topic, web)
+                point = self._topic_point(title, text, topic, web, judged)
             except (SourceUnavailable, ContextFullError, _Unclear) as error:
                 problems.append(f"{topic.headline}: {error}")
                 point = known.get(topic.key)
@@ -278,7 +279,9 @@ class BookChecker:
             replace(point, found=known[point.key].found) if point.key in known else point
             for point in found
         ]
-        return CheckedBook(title, points, [p for p in points if p.key not in known], problems)
+        return CheckedBook(
+            title, points, [p for p in points if p.key not in known], problems, judged
+        )
 
     def _version_point(
         self, title: str, text: str, product: Product, web: ApprovedWeb
@@ -305,7 +308,9 @@ class BookChecker:
             checked=self._today(),
         )
 
-    def _topic_point(self, title: str, text: str, topic: Topic, web: ApprovedWeb) -> Point | None:
+    def _topic_point(
+        self, title: str, text: str, topic: Topic, web: ApprovedWeb, judged: list[Judgement]
+    ) -> Point | None:
         passages = [p for p in _best(text, topic.book_query, BOOK_PASSAGES)
                     if topic.book_pattern.search(p)]  # fmt: skip
         if not passages:
@@ -323,6 +328,9 @@ class BookChecker:
         verdict = book_points.read_verdict(answer, topic, book_text, page_text)
         if verdict.problem:
             raise _Unclear(verdict.problem)
+        starts = part_starts(text, READ_PART_CHARS)
+        first = max(book_points.find_quote(text, passages[0]), 0)
+        judged.append(Judgement(topic.headline, part_at(starts, first), verdict.outdated))
         if not verdict.outdated:
             return None
         offset = max(book_points.find_quote(text, verdict.book_quote), 0)
@@ -330,7 +338,7 @@ class BookChecker:
             key=topic.key,
             headline=topic.headline,
             book_says=f'"{verdict.book_quote}"',
-            part=part_at(part_starts(text, READ_PART_CHARS), offset),
+            part=part_at(starts, offset),
             now=f'"{verdict.page_quote}"',
             page=topic.page,
             found=self._today(),

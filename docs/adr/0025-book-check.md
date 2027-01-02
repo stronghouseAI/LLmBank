@@ -46,7 +46,7 @@ General web search was refused there, and the model adds facts from memory.
 - It only finds what is on the list: 18 products and 8 subjects at first. "Nothing found"
   does not mean a book is current, and the notes file says so.
 - Whether a passage really recommends the old way is still the model's judgement. The quotes
-  let the person check it.
+  let the person check it, and the report lists every answer, "still fine" included.
 - Five books a week takes most of a year for the whole collection; `run --books N` is faster.
 - A question sent while the check is mid-answer waits for that one answer to finish.
 - Notes are matched by book title, so they survive a new conversion that keeps the title. A
