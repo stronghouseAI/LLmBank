@@ -256,6 +256,19 @@ def test_denied_action_is_not_run_and_agent_is_told(store: AgentStore, tmp_path:
     assert model.calls[-1][-1] == {"role": "tool", "tool_call_id": "c1", "content": DENIED_RESULT}
 
 
+def test_a_call_without_its_required_arguments_is_never_put_to_the_user(
+    store: AgentStore, tmp_path: Path
+):
+    agent = store.save_agent(make_agent())
+    runner, model = make_runner(store, [use("write_file", content="x"), say("Sorry.")])
+    quest = runner.start("Write a file", [agent.id])
+    done = wait_for_state(runner, quest.id, QuestState.DONE, QuestState.WAITING_APPROVAL)
+
+    assert done.state is QuestState.DONE
+    told = model.calls[-1][-1]["content"]
+    assert "Missing argument: path (Full path to the file)" in told and "content" not in told
+
+
 def test_notes_need_no_approval_and_reach_future_quests(store: AgentStore):
     agent = store.save_agent(make_agent())
     runner, _model = make_runner(store, [use("take_note", note="likes short answers"), say("ok")])
