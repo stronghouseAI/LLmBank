@@ -28,6 +28,11 @@ from stronghouse.core.engine_problems import (
 )
 from stronghouse.core.launch_args import build_server_args
 from stronghouse.core.models import LaunchPlan
+from stronghouse.core.text_tool_calls import (
+    as_text_conversation,
+    find_text_tool_calls,
+    template_supports_tools,
+)
 from stronghouse.services import processes
 
 log = logging.getLogger(__name__)
@@ -278,11 +283,15 @@ class EngineController:
     ) -> ModelTurn:
         """One non-streaming chat turn with tool definitions, for agents.
 
+        A model whose template has no tool support gets the tools as text instead.
+
         Raises:
             ContextFullError: if the messages do not fit the context.
             EngineError: if no model is ready.
             httpx.HTTPError: if the engine fails mid-request.
         """
+        if tools and not self._supports_tools():
+            return self._complete_chat_in_text(messages, tools, temperature)
         payload: dict = {"messages": messages, "temperature": temperature}
         if tools:
             payload["tools"] = tools
@@ -298,6 +307,30 @@ class EngineController:
         ]
         cut_off = choice.get("finish_reason") == "length"
         return ModelTurn(message.get("content") or "", calls, cut_off)
+
+    def _complete_chat_in_text(
+        self, messages: list[dict], tools: list[dict], temperature: float
+    ) -> ModelTurn:
+        names = tuple(tool["function"]["name"] for tool in tools)
+        text_messages = as_text_conversation(messages, names)
+        choice = self._complete({"messages": text_messages, "temperature": temperature})
+        content = choice["message"].get("content") or ""
+        calls = [
+            ToolCall(call.id, call.name, call.arguments)
+            for call in find_text_tool_calls(content, set(names))
+        ]
+        # The call itself is shown as an action, so it is not repeated as a message.
+        return ModelTurn("" if calls else content, calls, choice.get("finish_reason") == "length")
+
+    def _supports_tools(self) -> bool:
+        """Whether the loaded model's template handles tools; yes if the engine does not say."""
+        self._require_ready()
+        try:
+            response = self._http.get(f"{self.base_url}/props", timeout=10.0)
+            template = response.json().get("chat_template") if response.is_success else None
+        except (httpx.HTTPError, ValueError):
+            return True
+        return template_supports_tools(template) if template else True
 
     def write_text(self, prompt: str, max_tokens: int) -> str:
         """One plain answer without tools or thinking, for reading long texts in pieces.

@@ -89,8 +89,9 @@ def system_prompt_for(agent: Agent, journal: list[str], home_folder: str) -> str
         lines.append(f"Your job and personality: {agent.personality.strip()}")
     lines += [
         "You work for the user on their own computer, running a local model.",
-        f"The user's home folder is {home_folder}. Always use full paths starting with "
-        f"{home_folder}, e.g. {home_folder}/Downloads for their downloads folder.",
+        f"The user's home folder is {home_folder}. Always use full paths, e.g. "
+        f"{home_folder}/Downloads for their downloads folder. Use a full path the user gives "
+        "you exactly as written, also when it is outside the home folder.",
         "Use your tools when they help. Every action on the computer is shown to the user, "
         "who approves or denies it. If an action is denied, find another way or explain.",
         "Writing about a file does not save it: only say a file was saved after the tool "
