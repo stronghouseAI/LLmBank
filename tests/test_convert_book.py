@@ -131,6 +131,11 @@ def test_words_in_a_figure_leave_the_prose_but_are_kept():
     ]
 
 
+def test_a_sentence_about_a_figure_is_not_a_caption():
+    text = rebuild([page("The attack shown in", "Figure 5-3 works on four rounds.")]).markdown
+    assert text == "The attack shown in Figure 5-3 works on four rounds.\n"
+
+
 def test_page_titles_and_numbers_are_left_out_but_text_is_not():
     pages = [page(f"Text number {n} of", "the book.", foot=f"Stream Ciphers {n}") for n in "789"]
     pages.append(page("Last text.", foot="A line that appears only once"))
@@ -156,12 +161,12 @@ def test_never_overwrites_unless_asked(tmp_path: Path, monkeypatch):
     (tmp_path / "Book.pdf").write_text("pdf")
     out = tmp_path / "out"
     monkeypatch.setattr(convert_book, "read_pages", lambda _path: [page("New text. " * 20)])
-    assert "Saved:" in convert_book.convert("book", tmp_path, out, replace=False)
+    assert "Saved:" in convert_book.convert("book", tmp_path, out, False, tmp_path / "old")
     (out / "Book.md").write_text("mine")
     with pytest.raises(convert_book.ConvertError, match="already exists"):
-        convert_book.convert("book", tmp_path, out, replace=False)
+        convert_book.convert("book", tmp_path, out, False, tmp_path / "old")
     assert (out / "Book.md").read_text() == "mine"
-    convert_book.convert("book", tmp_path, out, replace=True)
+    convert_book.convert("book", tmp_path, out, True, tmp_path / "old")
     assert "New text." in (out / "Book.md").read_text()
     assert (tmp_path / "Book.pdf").read_text() == "pdf"
 
@@ -170,5 +175,30 @@ def test_scanned_books_are_reported(tmp_path: Path, monkeypatch):
     (tmp_path / "Scan.pdf").write_text("pdf")
     monkeypatch.setattr(convert_book, "read_pages", lambda _path: [page("x")] * 5)
     with pytest.raises(convert_book.ConvertError, match="scanned"):
-        convert_book.convert("scan", tmp_path, tmp_path / "out", replace=False)
+        convert_book.convert("scan", tmp_path, tmp_path / "out", False, tmp_path / "old")
     assert not (tmp_path / "out").exists()
+
+
+def test_a_book_that_lost_words_is_not_saved(tmp_path: Path, monkeypatch):
+    (tmp_path / "Book.pdf").write_text("pdf")
+    old = tmp_path / "old"
+    old.mkdir()
+    (old / "Book.md").write_text("word " * 100)
+    monkeypatch.setattr(convert_book, "read_pages", lambda _path: [page("word " * 60)])
+    with pytest.raises(convert_book.ConvertError, match="only 60% of the words"):
+        convert_book.convert("book", tmp_path, tmp_path / "out", False, old)
+    monkeypatch.setattr(convert_book, "read_pages", lambda _path: [page("word " * 97)])
+    assert "97%" in convert_book.convert("book", tmp_path, tmp_path / "out", False, old)
+
+
+def test_each_goes_on_after_a_failure(tmp_path: Path, monkeypatch, capsys):
+    (tmp_path / "Good.pdf").write_text("pdf")
+    monkeypatch.setenv("STRONGHOUSE_BOOKS_DIR", str(tmp_path / "old"))
+    monkeypatch.setattr(convert_book, "read_pages", lambda _path: [page("New text. " * 20)])
+    out = tmp_path / "out"
+    argv = ["x", "--each", "missing", "good", "--from", str(tmp_path), "--to", str(out)]
+    monkeypatch.setattr("sys.argv", argv)
+    assert convert_book.main() == 1
+    printed = capsys.readouterr().out
+    assert "Converted 1 of 2 books." in printed and "Not converted: missing" in printed
+    assert (out / "Good.md").exists()

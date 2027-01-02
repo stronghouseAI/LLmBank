@@ -33,6 +33,7 @@ from stronghouse.core.models import HardwareProfile, LaunchPlan, MachineProfile,
 from stronghouse.core.run_setup import plan_with_settings
 from stronghouse.services.approved_web import ApprovedWeb
 from stronghouse.services.book_checker import BookChecker
+from stronghouse.services.converted_books import ConvertedBooks
 from stronghouse.services.download_manager import DownloadManager
 from stronghouse.services.engine import EngineController
 from stronghouse.services.hardware_probe import probe_hardware
@@ -129,11 +130,13 @@ def build_services(settings: Settings) -> Services:
     agents = AgentStore(settings.agents_database_path)
     private = PrivateMode(settings.private_marker_path, start_on=settings.private)
     notes = NotesFolder(settings.book_notes_dir)
+    converted = ConvertedBooks(settings.converted_books_dir)
     skills = SkillExecutor(
         agents.add_note,
         is_offline=lambda: private.on,
         write_text=engine.write_text,
         book_points=notes.points,
+        converted=converted,
     )
     quests = QuestRunner(agents, engine, skills)
     services = Services(
@@ -172,6 +175,7 @@ def build_services(settings: Settings) -> Services:
         is_private=lambda: private.on,
         notify=DesktopNotifier(settings.notify).notify,
         books_per_run=settings.books_per_check,
+        converted=converted,
     )
     return services
 

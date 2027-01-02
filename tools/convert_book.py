@@ -8,9 +8,11 @@
 """Convert one PDF book to Markdown, keeping powers (2^256) and marking code as code.
 
     uv run tools/convert_book.py serious cryptography
+    uv run tools/convert_book.py --each "cracking codes" "doing math"
 
 Finds the PDF by words from its name in ~/Documents/books and writes the Markdown to
-~/Documents/books-converted. The PDF and any existing Markdown are never changed.
+~/Documents/books-converted. The PDF and any existing Markdown are never changed, and a
+book that comes out with clearly fewer words than its old Markdown is not saved.
 Everything runs on this computer. See docs/adr/0025-convert-books-again.md.
 """
 
@@ -18,17 +20,20 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 from collections.abc import Iterator
 from pathlib import Path
 
 from book_layout import Book, Piece, rebuild
 
-from stronghouse.services.markdown_files import matching, without_copies
+from stronghouse.config import load_settings
+from stronghouse.services.markdown_files import markdown_files, matching, without_copies
+from stronghouse.services.skills.text_files import read_text
 
 SOURCE = Path("~/Documents/books")
-OUTPUT = Path("~/Documents/books-converted")
 SHOWN_POWERS = 8
+MIN_WORDS_KEPT = 0.85  # page titles and hyphens account for a few percent, not more
 MIN_CHARS_PER_PAGE = 100  # fewer than this and the PDF is probably scanned pictures
 
 
@@ -111,7 +116,16 @@ def report(path: Path, pages: int, book: Book) -> str:
     return "\n".join(lines)
 
 
-def convert(query: str, source: Path, output: Path, replace: bool) -> str:
+def words_kept(title: str, text: str, old_books: Path) -> float | None:
+    """Words in the new text for each one in the old Markdown; None without an old copy."""
+    old = next((path for path in markdown_files([old_books]) if path.stem == title), None)
+    if old is None:
+        return None
+    before = len(re.findall(r"\w+", read_text(old)))
+    return len(re.findall(r"\w+", text)) / before if before else None
+
+
+def convert(query: str, source: Path, output: Path, replace: bool, old_books: Path) -> str:
     pdf = find_pdf(source, query)
     target = output / f"{pdf.stem}.md"
     if target.exists() and not replace:
@@ -121,24 +135,37 @@ def convert(query: str, source: Path, output: Path, replace: bool) -> str:
     book = rebuild(pages)
     if len(book.markdown) < MIN_CHARS_PER_PAGE * len(pages):
         raise ConvertError("This PDF has almost no text. It is probably scanned pictures.")
+    kept = words_kept(pdf.stem, book.markdown, old_books)
+    if kept is not None and kept < MIN_WORDS_KEPT:
+        raise ConvertError(f"Not saved: only {kept:.0%} of the words in the old copy came through.")
     write_new(target, book.markdown, replace)
-    return report(target, len(pages), book)
+    compared = "" if kept is None else f"\nWords compared with the old copy: {kept:.0%}"
+    return report(target, len(pages), book) + compared
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Convert one PDF book to Markdown.")
+    settings = load_settings()
+    default_output = settings.converted_books_dir
     parser.add_argument("name", nargs="+", help="words from the PDF's name")
+    parser.add_argument("--each", action="store_true", help='several books: "one" "two"')
     parser.add_argument("--from", dest="source", type=Path, default=SOURCE, help="PDF folder")
-    parser.add_argument("--to", type=Path, default=OUTPUT, help="folder for the Markdown")
+    parser.add_argument("--to", type=Path, default=default_output, help="folder for the Markdown")
     parser.add_argument("--replace", action="store_true", help="write over an earlier conversion")
     args = parser.parse_args()
     source, output = args.source.expanduser(), args.to.expanduser()
-    try:
-        print(convert(" ".join(args.name), source, output, args.replace))
-    except (ConvertError, OSError) as error:
-        print(f"Error: {error}", file=sys.stderr)
-        return 1
-    return 0
+    failed = []
+    for query in args.name if args.each else [" ".join(args.name)]:
+        try:
+            print(convert(query, source, output, args.replace, settings.books_dir) + "\n")
+        except (ConvertError, OSError) as error:  # one bad book must not stop the others
+            print(f"Error: {error}\n", file=sys.stderr, flush=True)
+            failed.append(query)
+    if args.each:
+        print(f"Converted {len(args.name) - len(failed)} of {len(args.name)} books.")
+        if failed:
+            print("Not converted: " + "; ".join(failed))
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

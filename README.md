@@ -308,8 +308,10 @@ out of memory. A plain `shai load ID` picks the split; no extra flags are needed
 `uv run tools/convert_book.py serious cryptography` converts one PDF from
 `~/Documents/books` to Markdown in `~/Documents/books-converted`. It keeps powers
 ("2^256", not "2256"), marks code as code and leaves out page titles. The PDF and existing
-Markdown are not changed. `--from` and `--to` pick other folders. See
-`docs/adr/0025-convert-books-again.md`.
+Markdown are not changed. `--each "cracking codes" "doing math"` converts several, and
+`--from` and `--to` pick other folders. Searches, the book check and `shai read` then use
+the converted copy of a book instead of the old one; delete it to go back. See
+`docs/adr/0025-convert-books-again.md` and `docs/adr/0026-one-copy-per-book.md`.
 
 ## Configuration
 
@@ -326,6 +328,7 @@ All settings are environment variables (defined in one place, `src/stronghouse/c
 | `STRONGHOUSE_GPU_GBPS` / `_RAM_GBPS` / `_DISK_GBPS` | picked per machine | Memory speeds for speed estimates. Unset, the GPU speed comes from the card (180 GB/s RTX 4060 Laptop, 250 GB/s RX 9060 XT), RAM is 40 GB/s, and the disk speed from the vault's drive (2 NVMe, 0.45 SATA SSD, 0.1 hard disk). |
 | `STRONGHOUSE_JOBS_DIR` | `<data dir>/jobs` | Where job answers are saved. |
 | `STRONGHOUSE_READ_DIRS` | `~/Desktop:~/Documents` | Folders `shai read` searches, separated by `:`. Job answers are always included. |
+| `STRONGHOUSE_CONVERTED_BOOKS_DIR` | `~/Documents/books-converted` | Books converted again from PDF. They are read instead of older copies with the same title. |
 | `STRONGHOUSE_BOOKS_DIR` | `~/Documents/ingest` | The Markdown books `shai bookcheck` reads. Subfolders starting with `_` are left out. |
 | `STRONGHOUSE_BOOKCHECK_BOOKS` | `5` | Books per book check. |
 | `STRONGHOUSE_NOTIFY` | `1` | Set to `0` to turn off desktop notifications for jobs. |
