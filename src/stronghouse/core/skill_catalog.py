@@ -54,8 +54,10 @@ SKILLS: dict[str, SkillSpec] = {
     spec.name: spec
     for spec in [
         # ----- files -----
-        SkillSpec("read_file", "Read file", "Read a text file and return its contents.",
-                  _schema(["path"], path="Full path to the file"), True, _F),
+        SkillSpec("read_file", "Read file",
+                  "Read a text file. A long file comes in numbered parts, one per call.",
+                  _schema(["path"], path="Full path to the file",
+                          part="Which part to read, e.g. 2 (optional, default 1)"), True, _F),
         SkillSpec("list_folder", "List folder", "List the files and folders inside a folder.",
                   _schema(["path"], path="Full path to the folder"), True, _F),
         SkillSpec("search_files", "Search files",
@@ -83,6 +85,17 @@ SKILLS: dict[str, SkillSpec] = {
         # ----- documents -----
         SkillSpec("read_pdf", "Read PDF", "Extract the text of a PDF file.",
                   _schema(["path"], path="Full path to the PDF"), True, _D),
+        SkillSpec("find_passages", "Find passages in books",
+                  "Answer questions from books and long text files: returns the best matching "
+                  "passages with the book and part each came from.",
+                  _schema(["folder", "query"],
+                          folder="Folder with the books, or the full path of one book",
+                          query="Key words of the question"), True, _D),
+        SkillSpec("summarize_file", "Summarize a whole book",
+                  "Read one whole book or long text file from start to end and return a "
+                  "summary. Slow: it can take an hour or more for a big book.",
+                  _schema(["path"], path="Full path to the file",
+                          focus="What to pay most attention to (optional)"), True, _D),
         SkillSpec("take_note", "Take note",
                   "Save a short note to your own journal so you remember it in future quests.",
                   _schema(["note"], note="What to remember"), False, _D),

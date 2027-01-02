@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import StrEnum
 
+from stronghouse.core.save_claims import FileReport
 from stronghouse.core.skill_catalog import SKILLS
 
 # Any agent may equip any skill (phil, 2026-11-23: build agents from the bottom up).
@@ -88,10 +89,13 @@ def system_prompt_for(agent: Agent, journal: list[str], home_folder: str) -> str
         lines.append(f"Your job and personality: {agent.personality.strip()}")
     lines += [
         "You work for the user on their own computer, running a local model.",
-        f"The user's home folder is {home_folder}. Always use full paths starting with "
-        f"{home_folder}, e.g. {home_folder}/Downloads for their downloads folder.",
+        f"The user's home folder is {home_folder}. Always use full paths, e.g. "
+        f"{home_folder}/Downloads for their downloads folder. Use a full path the user gives "
+        "you exactly as written, also when it is outside the home folder.",
         "Use your tools when they help. Every action on the computer is shown to the user, "
         "who approves or denies it. If an action is denied, find another way or explain.",
+        "Writing about a file does not save it: only say a file was saved after the tool "
+        "that saves it has succeeded.",
         "When the task is done, reply with a clear final answer and no tool calls.",
     ]
     recent = journal[-MAX_JOURNAL_NOTES_IN_PROMPT:]
@@ -159,6 +163,7 @@ class Quest:
     steps: list[QuestStep] = field(default_factory=list)
     result: str | None = None
     pending: PendingAction | None = None
+    files: FileReport | None = None  # set when the task ends
     created_at: str = ""
     id: int | None = None
 
@@ -166,10 +171,11 @@ class Quest:
 REVIEW_APPROVED_MARKER = "APPROVED"
 
 
-def review_prompt(task: str, work: str) -> str:
-    """What the reviewer in a party is asked to do."""
+def review_prompt(task: str, work: str, files_summary: str) -> str:
+    """What the reviewer in a party is asked to do, with the file saves shai checked."""
     return (
         f"Another agent was given this task:\n{task}\n\nTheir result:\n{work}\n\n"
+        f"Checked by the app, not by the agent:\n{files_summary}\n\n"
         f"Check the result. If it fully completes the task, reply with the single word "
         f"{REVIEW_APPROVED_MARKER} on the first line, then a one-sentence summary. "
         f"Otherwise list the concrete problems to fix."
@@ -198,6 +204,7 @@ class ModelTurn:
 
     content: str
     tool_calls: list[ToolCall]
+    cut_off: bool = False  # the context filled up before the reply was finished
 
 
 AGENT_CARD_FORMAT = "stronghouse-agent"

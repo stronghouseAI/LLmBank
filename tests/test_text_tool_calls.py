@@ -48,5 +48,5 @@ def test_guidance_lists_tools_with_arguments():
     result = with_text_call_guidance(payload, ("list_folder", "read_file"))
     system = result["messages"][0]["content"]
     assert '<tool_call>{"name": "list_folder", "arguments": {"path": "~/Downloads"}}' in system
-    assert '- read_file {"path": "Full path to the file"}' in system
+    assert '- read_file {"path": "Full path to the file", "part": ' in system
     assert result["tools"] == [{"t": 1}]

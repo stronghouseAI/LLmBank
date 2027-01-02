@@ -21,12 +21,18 @@ import httpx
 from stronghouse.core.agents import ModelTurn, ToolCall
 from stronghouse.core.engine_problems import (
     diagnose_engine_log,
+    diagnose_exit,
     is_engine_command,
     is_leftover_engine,
     unsupported_flags,
 )
 from stronghouse.core.launch_args import build_server_args
 from stronghouse.core.models import LaunchPlan
+from stronghouse.core.text_tool_calls import (
+    as_text_conversation,
+    find_text_tool_calls,
+    template_supports_tools,
+)
 from stronghouse.services import processes
 
 log = logging.getLogger(__name__)
@@ -39,6 +45,9 @@ STOP_TIMEOUT_SECONDS = 15
 LOG_TAIL_LINES = 40
 BENCHMARK_PROMPT = "Write a short paragraph explaining how a mixture-of-experts model works."
 BENCHMARK_TOKENS = 128
+WRITE_TEXT_TEMPERATURE = 0.2  # notes and summaries should stick to the text
+# How llama-server marks the error for a request longer than the context.
+CONTEXT_FULL_TYPE = "exceed_context_size_error"
 
 
 class EngineState(StrEnum):
@@ -52,6 +61,10 @@ class EngineError(RuntimeError):
     """The engine is not running, not ready, or could not be started."""
 
 
+class ContextFullError(EngineError):
+    """The request is longer than the loaded model's context."""
+
+
 @dataclass(frozen=True)
 class EngineStatus:
     state: EngineState
@@ -61,6 +74,14 @@ class EngineStatus:
     log_tail: list[str]
     # Why the engine stopped, in plain words, when the log says (crashed only).
     problem: str | None = None
+
+
+@dataclass(frozen=True)
+class EngineActivity:
+    """Whether the engine is answering someone, and the ids of the latest requests."""
+
+    busy: bool
+    requests: tuple[int, ...]
 
 
 @dataclass(frozen=True)
@@ -237,7 +258,9 @@ class EngineController:
             snapshot = (self._model_path, self._plan, list(self._command))
         state = self._state(process)
         tail = self._log_tail()
-        problem = diagnose_engine_log(tail) if state is EngineState.CRASHED else None
+        problem = None
+        if state is EngineState.CRASHED and process is not None:
+            problem = diagnose_exit(process.returncode) or diagnose_engine_log(tail)
         return EngineStatus(state, *snapshot, log_tail=tail, problem=problem)
 
     def benchmark(self) -> BenchmarkResult:
@@ -260,17 +283,20 @@ class EngineController:
     ) -> ModelTurn:
         """One non-streaming chat turn with tool definitions, for agents.
 
+        A model whose template has no tool support gets the tools as text instead.
+
         Raises:
+            ContextFullError: if the messages do not fit the context.
             EngineError: if no model is ready.
             httpx.HTTPError: if the engine fails mid-request.
         """
-        self._require_ready()
+        if tools and not self._supports_tools():
+            return self._complete_chat_in_text(messages, tools, temperature)
         payload: dict = {"messages": messages, "temperature": temperature}
         if tools:
             payload["tools"] = tools
-        response = self._http.post(f"{self.base_url}/v1/chat/completions", json=payload)
-        response.raise_for_status()
-        message = response.json()["choices"][0]["message"]
+        choice = self._complete(payload)
+        message = choice["message"]
         calls = [
             ToolCall(
                 id=call.get("id") or f"call_{index}",
@@ -279,7 +305,70 @@ class EngineController:
             )
             for index, call in enumerate(message.get("tool_calls") or [])
         ]
-        return ModelTurn(content=message.get("content") or "", tool_calls=calls)
+        cut_off = choice.get("finish_reason") == "length"
+        return ModelTurn(message.get("content") or "", calls, cut_off)
+
+    def _complete_chat_in_text(
+        self, messages: list[dict], tools: list[dict], temperature: float
+    ) -> ModelTurn:
+        names = tuple(tool["function"]["name"] for tool in tools)
+        text_messages = as_text_conversation(messages, names)
+        choice = self._complete({"messages": text_messages, "temperature": temperature})
+        content = choice["message"].get("content") or ""
+        calls = [
+            ToolCall(call.id, call.name, call.arguments)
+            for call in find_text_tool_calls(content, set(names))
+        ]
+        # The call itself is shown as an action, so it is not repeated as a message.
+        return ModelTurn("" if calls else content, calls, choice.get("finish_reason") == "length")
+
+    def _supports_tools(self) -> bool:
+        """Whether the loaded model's template handles tools; yes if the engine does not say."""
+        self._require_ready()
+        try:
+            response = self._http.get(f"{self.base_url}/props", timeout=10.0)
+            template = response.json().get("chat_template") if response.is_success else None
+        except (httpx.HTTPError, ValueError):
+            return True
+        return template_supports_tools(template) if template else True
+
+    def write_text(self, prompt: str, max_tokens: int) -> str:
+        """One plain answer without tools or thinking, for reading long texts in pieces.
+
+        Raises: as complete_chat.
+        """
+        payload = {
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": WRITE_TEXT_TEMPERATURE,
+            "max_tokens": max_tokens,
+            # Thinking would use up max_tokens before the answer starts.
+            "chat_template_kwargs": {"enable_thinking": False},
+        }
+        return self._complete(payload)["message"].get("content") or ""
+
+    def _complete(self, payload: dict) -> dict:
+        self._require_ready()
+        response = self._http.post(f"{self.base_url}/v1/chat/completions", json=payload)
+        if response.status_code == 400 and CONTEXT_FULL_TYPE in response.text:
+            raise ContextFullError("The conversation no longer fits the model's context.")
+        response.raise_for_status()
+        return response.json()["choices"][0]
+
+    def activity(self) -> EngineActivity:
+        """What llama-server's slots are doing, whoever sent the requests.
+
+        Raises:
+            EngineError: if this build does not report it.
+            httpx.HTTPError: if the engine does not answer.
+        """
+        response = self._http.get(f"{self.base_url}/slots", timeout=10.0)
+        slots = response.json() if response.status_code == httpx.codes.OK else None
+        if not isinstance(slots, list):
+            raise EngineError("This llama-server does not report its activity.")
+        return EngineActivity(
+            busy=any(slot.get("is_processing") for slot in slots),
+            requests=tuple(slot.get("id_task", -1) for slot in slots),
+        )
 
     def render_prompt(self, payload: dict) -> str:
         """The exact text the model reads for this request, from llama-server's own
@@ -304,8 +393,9 @@ class EngineController:
             yield from response.iter_bytes()
 
     def _require_ready(self) -> None:
-        if self.status().state is not EngineState.READY:
-            raise EngineError("No model is loaded and ready yet.")
+        status = self.status()
+        if status.state is not EngineState.READY:
+            raise EngineError(status.problem or "No model is loaded and ready yet.")
 
     def _state(self, process: subprocess.Popen[bytes] | None) -> EngineState:
         if process is None:
@@ -321,11 +411,11 @@ class EngineController:
     def _spawn(self, command: list[str]) -> subprocess.Popen[bytes]:
         with self._log_path.open("wb") as log_file:
             return subprocess.Popen(
-                command,
+                processes.in_own_scope(command),
                 stdout=log_file,
                 stderr=subprocess.STDOUT,
                 stdin=subprocess.DEVNULL,
-                preexec_fn=processes.die_with_parent(),
+                preexec_fn=processes.prepare_engine_process(),
             )
 
     def _pick_port(self) -> int:

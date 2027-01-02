@@ -7,6 +7,7 @@ from dataclasses import asdict, replace
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from stronghouse.api.private_routes import require_saving
 from stronghouse.core.agents import (
     RECOMMENDED_MAX_SKILLS,
     SKILLS,
@@ -113,6 +114,7 @@ def delete_note(agent_id: int, note_id: int, request: Request) -> dict:
 
 @router.post("/quests")
 def start_quest(body: QuestBody, request: Request) -> dict:
+    require_saving(request, "Agent tasks")
     try:
         return _quest_json(_runner(request).start(body.task, body.agent_ids))
     except QuestError as error:

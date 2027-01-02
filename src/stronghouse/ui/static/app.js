@@ -487,6 +487,7 @@ async function pollEngine() {
   pollEngine.timer = setTimeout(pollEngine, ENGINE_POLL_MS);
   const status = await api("/engine").catch(() => null);
   if (!status) { showEngineState("offline", "", OFFLINE_MESSAGE); return; }
+  showPrivate(Boolean(status.private));
   const model = status.model_path ? status.model_path.split("/").pop() : "";
   // The server explains a crash in plain words (port taken, out of memory, unknown flag).
   const problem = status.problem ?? "";
@@ -498,6 +499,37 @@ async function pollEngine() {
   if (problem && pollEngine.warned !== problem) toast(problem);
   pollEngine.warned = problem;
 }
+
+// ---------- private mode ----------
+
+// The server enforces private mode; the page only shows it. pollEngine calls this, so a
+// change made in the terminal or another tab shows up here too.
+function showPrivate(on, limits = null) {
+  $("#private-toggle").checked = on;
+  const web = $("#chat-web");
+  if (on) web.checked = false;
+  web.disabled = on;
+  const notice = $("#chat-private");
+  notice.hidden = !on;
+  if (limits) notice.textContent = `Private mode is on. Nothing in this chat is saved or sent online. ${limits}`;
+  else if (on && !notice.textContent) loadPrivate();
+}
+
+async function loadPrivate() {
+  const state = await withErrors(() => api("/private"));
+  if (state) showPrivate(state.on, state.limits);
+}
+
+$("#private-toggle").addEventListener("change", async (event) => {
+  const toggle = event.currentTarget;
+  const wanted = toggle.checked;
+  toggle.disabled = true;
+  const state = await withErrors(() => api("/private", { method: "PUT", body: { on: wanted } }));
+  toggle.disabled = false;
+  if (!state) { toggle.checked = !wanted; return; }
+  showPrivate(state.on, state.limits);
+  toast(state.on ? "Private mode is on." : "Private mode is off.", "info");
+});
 
 // ---------- chat ----------
 

@@ -23,6 +23,7 @@ from stronghouse.core.models import (
     ModelProfile,
     SpeedEstimate,
 )
+from stronghouse.core.offload_planner import ram_for_cpu_part
 
 # Kernel launches, GPU/CPU hand-overs and sampling cost a few milliseconds per token
 # whatever the model size; without this, tiny models would be forecast absurdly fast.
@@ -86,7 +87,7 @@ def _disk_share(plan: LaunchPlan, hardware: HardwareProfile) -> float:
     """
     if plan.memory_mode is not MemoryMode.STREAM_FROM_DISK or plan.estimated_cpu_bytes <= 0:
         return 0.0
-    cache = hardware.ram_available_bytes * (1 - RAM_HEADROOM_SHARE)
+    cache = ram_for_cpu_part(plan, hardware) * (1 - RAM_HEADROOM_SHARE)
     return max(0.0, 1 - cache / plan.estimated_cpu_bytes)
 
 

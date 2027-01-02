@@ -16,11 +16,18 @@ from stronghouse.core.models import GpuBackend, MemorySpeedOverrides
 
 ENV_PREFIX = "STRONGHOUSE_"
 _DEFAULT_DATA_DIR = Path.home() / ".local" / "share" / "stronghouse"
+# Folders `shai read` searches, separated by ":" like PATH (STRONGHOUSE_READ_DIRS).
+_DEFAULT_READ_DIRS = "~/Desktop:~/Documents"
+# The Markdown books that `shai bookcheck` looks through (STRONGHOUSE_BOOKS_DIR).
+_DEFAULT_BOOKS_DIR = "~/Documents/ingest"
+# Books per book check (STRONGHOUSE_BOOKCHECK_BOOKS).
+DEFAULT_BOOKS_PER_CHECK = 5
 GB = 1_000_000_000
 # Read speeds for speed estimates (STRONGHOUSE_GPU_GBPS / _RAM_GBPS / _DISK_GBPS) are
 # optional; unset, core/machine_profile.py picks them for the detected hardware.
 # STRONGHOUSE_GPU_BACKEND: "auto" asks llama-server which backend it was built with.
 _AUTO = "auto"
+_OFF_WORDS = ("0", "false", "no", "off")
 # app.log is rotated at this size, keeping this many old files (app.log.1, app.log.2).
 LOG_FILE_MAX_BYTES = 5_000_000
 LOG_FILE_BACKUPS = 2
@@ -53,8 +60,16 @@ class Settings:
     jobs_dir: Path | None = None
     # Show a desktop notification (notify-send) when a background job finishes.
     notify: bool = True
+    # `shai read` looks for Markdown files under these folders, and in jobs_output_dir.
+    read_dirs: tuple[Path, ...] = ()
+    # `shai bookcheck` reads the books here and never writes to it.
+    books_dir: Path = Path(_DEFAULT_BOOKS_DIR)
+    books_per_check: int = DEFAULT_BOOKS_PER_CHECK
+    # Start in private mode every time (STRONGHOUSE_PRIVATE), whatever was chosen last.
+    private: bool = False
+
     # The phone remote (`shai remote`). It listens on this computer only; reach it
-    # from a phone through `tailscale serve` (ADR 0020).
+    # from a phone through `tailscale serve` (ADR 0026).
     remote_host: str = "127.0.0.1"
     remote_port: int = 8770
     # Where the remote's Terminal tab connects with ssh: "host" or "user@host".
@@ -79,6 +94,11 @@ class Settings:
     @property
     def jobs_output_dir(self) -> Path:
         return self.jobs_dir or self.data_dir / "jobs"
+
+    @property
+    def book_notes_dir(self) -> Path:
+        """The only folder the book check can write to."""
+        return self.data_dir / "book-notes"
 
     @property
     def jobs_database_path(self) -> Path:
@@ -111,6 +131,11 @@ class Settings:
     def startup_log_path(self) -> Path:
         """Terminal output of the app when `shai` starts it in the background."""
         return self.data_dir / "server.log"
+
+    @property
+    def private_marker_path(self) -> Path:
+        """Exists while private mode is on, so a restart keeps it on."""
+        return self.data_dir / "private-mode"
 
     def log_path(self, file: str) -> Path:
         """The path of a log by its short name: "app", "engine" or "startup"."""
@@ -156,12 +181,22 @@ def load_settings(environ: dict[str, str] | None = None) -> Settings:
         jobs_dir=Path(env[ENV_PREFIX + "JOBS_DIR"]).expanduser()
         if env.get(ENV_PREFIX + "JOBS_DIR")
         else None,
-        notify=_get("NOTIFY", "1").strip().lower() not in ("0", "false", "no", "off"),
         remote_host=_get("REMOTE_HOST", "127.0.0.1"),
         remote_port=_parse_port(_get("REMOTE_PORT", "8770"), "REMOTE_PORT"),
         remote_ssh_target=_parse_ssh_target(_get("REMOTE_SSH", "localhost")),
         remote_ssh_port=_parse_port(_get("REMOTE_SSH_PORT", "22"), "REMOTE_SSH_PORT"),
+        notify=_get("NOTIFY", "1").strip().lower() not in _OFF_WORDS,
+        read_dirs=_parse_folders(_get("READ_DIRS", _DEFAULT_READ_DIRS)),
+        books_dir=Path(_get("BOOKS_DIR", _DEFAULT_BOOKS_DIR)).expanduser(),
+        books_per_check=_parse_count(
+            _get("BOOKCHECK_BOOKS", str(DEFAULT_BOOKS_PER_CHECK)), "BOOKCHECK_BOOKS"
+        ),
+        private=_get("PRIVATE", "0").strip().lower() not in ("", *_OFF_WORDS),
     )
+
+
+def _parse_folders(raw: str) -> tuple[Path, ...]:
+    return tuple(Path(part).expanduser() for part in raw.split(os.pathsep) if part.strip())
 
 
 def _parse_backend(raw: str) -> GpuBackend | None:
@@ -194,6 +229,12 @@ def _parse_ssh_target(raw: str) -> str:
     if not target or target.startswith("-") or any(char.isspace() for char in target):
         raise ValueError(f"{ENV_PREFIX}REMOTE_SSH must be host or user@host, got {raw!r}")
     return target
+
+
+def _parse_count(raw: str, name: str) -> int:
+    if not raw.strip().isdecimal() or int(raw) < 1:
+        raise ValueError(f"{ENV_PREFIX}{name} must be a whole number above 0, got {raw!r}")
+    return int(raw)
 
 
 def _parse_port(raw: str, name: str) -> int:

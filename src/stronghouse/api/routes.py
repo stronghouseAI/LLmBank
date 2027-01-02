@@ -15,6 +15,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from stronghouse import __version__
+from stronghouse.api.private_routes import is_private, require_online
 from stronghouse.core.chat_files import FILE_TOOLS, is_file_tool, with_file_tools
 from stronghouse.core.chat_transcript import ChatTurn, transcript_filename, transcript_text
 from stronghouse.core.chat_web import WEB_TOOLS, is_web_tool, with_web_tools
@@ -178,6 +179,8 @@ def start_engine(body: StartRequest, request: Request) -> dict:
     profile = _load_profile(request, body.model_id)
     services.engine.stop()  # free its GPU memory first, or the plan sees a full GPU
     plan = _plan_for(request, profile, body)
+    if plan.blocked:
+        raise HTTPException(409, plan.blocked)
     hardware = services.probe_hardware()
     outlook = forecast(profile, plan, hardware, entry.filename, services.memory_speeds(hardware))
     try:
@@ -196,7 +199,11 @@ def stop_engine(request: Request) -> dict:
 @router.get("/engine")
 def engine_status(request: Request) -> dict:
     services = request.app.state.services
-    return {**asdict(services.engine.status()), "version": services.engine.version()}
+    return {
+        **asdict(services.engine.status()),
+        "version": services.engine.version(),
+        "private": services.private.on,  # polled by the page, so every open tab agrees
+    }
 
 
 @router.post("/engine/benchmark")
@@ -229,7 +236,7 @@ class _ClosingStream(StreamingResponse):
 def chat(body: ChatRequest, request: Request) -> StreamingResponse:
     engine = request.app.state.services.engine
     try:
-        stream = engine.stream_chat(_chat_payload(body))
+        stream = engine.stream_chat(_chat_payload(body, is_private(request)))
         first = next(stream)  # surface "not ready" before the response starts
     except EngineError as error:
         raise HTTPException(409, str(error)) from error
@@ -250,14 +257,16 @@ def chat(body: ChatRequest, request: Request) -> StreamingResponse:
     return _ClosingStream(stream, events(), media_type="text/event-stream")
 
 
-def _chat_payload(body: ChatRequest) -> dict:
+def _chat_payload(body: ChatRequest, private: bool) -> dict:
+    """The engine's request. The web tools are never offered in private mode."""
+    web = body.web and not private
     payload = body.model_dump(exclude={"web", "files", "text_tool_calls"})
-    if body.web:
+    if web:
         payload = with_web_tools(payload, date.today().isoformat())
     if body.files:
         payload = with_file_tools(payload)
-    if body.text_tool_calls and (body.web or body.files):
-        names = (*(WEB_TOOLS if body.web else ()), *(FILE_TOOLS if body.files else ()))
+    if body.text_tool_calls and (web or body.files):
+        names = (*(WEB_TOOLS if web else ()), *(FILE_TOOLS if body.files else ()))
         payload = with_text_call_guidance(payload, names)
     return payload
 
@@ -267,7 +276,7 @@ def chat_preview(body: ChatRequest, request: Request) -> dict:
     """What a chat request becomes before it reaches the model, for `shai chat --debug`:
     the payload with tools and system notes added, and the prompt as the model's own
     template renders it ("" if the engine cannot show it)."""
-    payload = _chat_payload(body)
+    payload = _chat_payload(body, is_private(request))
     try:
         prompt = request.app.state.services.engine.render_prompt(payload)
     except (EngineError, httpx.HTTPError) as error:
@@ -291,13 +300,7 @@ def chat_web_action(body: WebActionRequest, request: Request) -> dict:
     """
     if not is_web_tool(body.name):
         raise HTTPException(400, f"Chat can only use the web tools, not '{body.name}'.")
-    log.info("chat web action", extra={"tool": body.name, "arguments": body.arguments})
-    try:
-        result = request.app.state.services.skills.execute(0, body.name, body.arguments)
-    except SkillError as error:
-        log.warning("chat web action failed: %s", error)
-        return {"result": f"Error: {error}", "ok": False}
-    return {"result": result, "ok": True}
+    return _run_chat_tool(body, request, "web")
 
 
 @router.post("/chat/files")
@@ -309,11 +312,19 @@ def chat_file_action(body: WebActionRequest, request: Request) -> dict:
     """
     if not is_file_tool(body.name):
         raise HTTPException(400, f"Chat can only read files, not use '{body.name}'.")
-    log.info("chat file action", extra={"tool": body.name, "arguments": body.arguments})
+    return _run_chat_tool(body, request, "file")
+
+
+def _run_chat_tool(body: WebActionRequest, request: Request, kind: str) -> dict:
+    """Run one approved tool call. In private mode the log never says what it was for."""
+    private = is_private(request)
+    if not private:
+        log.info("chat %s action", kind, extra={"tool": body.name, "arguments": body.arguments})
     try:
         result = request.app.state.services.skills.execute(0, body.name, body.arguments)
     except SkillError as error:
-        log.warning("chat file action failed: %s", error)
+        if not private:
+            log.warning("chat %s action failed: %s", kind, error)
         return {"result": f"Error: {error}", "ok": False}
     return {"result": result, "ok": True}
 
@@ -367,6 +378,7 @@ def hub_files(request: Request, repo_id: str) -> list:
 
 @router.post("/downloads")
 def start_download(body: DownloadRequest, request: Request) -> dict:
+    require_online(request)
     try:
         return asdict(request.app.state.services.downloads.start(body.repo_id, body.filename))
     except UnsafePathError as error:
@@ -379,6 +391,7 @@ def list_downloads(request: Request) -> list:
 
 
 def _hub_call(call, request: Request) -> list:
+    require_online(request)
     try:
         return [asdict(item) for item in call(request.app.state.services.hub)]
     except httpx.HTTPError as error:
@@ -419,6 +432,7 @@ def _profile_summary(profile: ModelProfile) -> dict:
         "expert_count": profile.expert_count,
         "experts_used": profile.experts_used,
         "expert_bytes": profile.total_expert_bytes,
+        "lookup_table_bytes": profile.lookup_table_bytes,
         "dense_bytes": profile.total_dense_bytes + profile.output_bytes,
         "embedding_bytes": profile.token_embedding_bytes,
         "kv_bytes_per_token_f16": profile.kv_bytes_per_token_f16,

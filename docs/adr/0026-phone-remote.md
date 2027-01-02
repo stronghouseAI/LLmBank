@@ -1,4 +1,4 @@
-# 20. A phone remote (`shai remote`)
+# 26. A phone remote (`shai remote`)
 
 Date: 2026-12-23. Status: accepted.
 

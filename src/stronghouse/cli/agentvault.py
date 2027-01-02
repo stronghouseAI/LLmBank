@@ -341,6 +341,16 @@ def run_task(api: ApiClient, args: argparse.Namespace) -> None:
         print("\n" + paint("Result", "green", "bold") + "\n" + current["result"])
     else:
         print(paint(f"\nTask {current['state']}.", "yellow"))
+    _print_files(current.get("files"))
+
+
+def _print_files(files: dict | None) -> None:
+    """What the task really saved, and a warning if the agent said otherwise."""
+    if not files:
+        return
+    if files["warning"]:
+        print("\n" + paint("Warning: " + files["warning"], "red", "bold"))
+    print("\n" + files["summary"])
 
 
 def _decide(api: ApiClient, current: dict) -> dict:

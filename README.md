@@ -24,8 +24,9 @@ Inference itself is done by [llama.cpp](https://github.com/ggml-org/llama.cpp)'s
 - **Speed flags**: set threads, batch and micro-batch, or paste the llama-server command you already use in the terminal; your flags win over the app's.
 - **Jobs**: queue prompts for a big model and walk away. Answers are written to Markdown files in `~/.local/share/stronghouse/jobs/` as they are generated, and a desktop notification tells you when each one is done.
 - **Chat**: talk to the loaded model. Every reply has a **Copy** button, **Copy chat** puts the whole conversation on the clipboard, and **Export .txt** saves it as a text file (with the model name, date and any thinking). Chat text can be selected and copied by hand, even while a reply is still streaming. Turn on **Use internet** to let the model search the web, read pages and news feeds when it needs to: it asks you (Allow / Deny) before every single search or page, and nothing goes online while the switch is off. In the terminal the same thing is `shai chat --web` / `shai ask --web`, or `/web` inside a chat, with a y/n question before every search or page. `shai chat --files` / `shai ask --files` (or `/files` inside a chat) lets the model list folders and read files and PDFs on your computer, read only, with a y/n question before every folder or file. Models without native tool calling can still use these by writing the call as text (ADR 0016), and the terminal warns you if a model ignores its tools.
+- **Private mode**: one switch in the sidebar, or `shai private on` / `shai private off`. While it is on, chats are not saved, shai makes no internet requests (web tools, Discover and new downloads are off), new jobs and agent tasks are off because they are written to disk, and the logs do not record what you looked up. It stays on across restarts. It does not hide your IP address when it is off, change your browser's own history or sync, or cover llama.cpp's own page on port 8766, which keeps its chats in the browser. For the most private chat use `shai chat`: a question typed after `shai ask` stays in your shell history. See `docs/adr/0020-private-mode.md`.
 - **OpenAI-compatible endpoint**: while a model is loaded, `http://127.0.0.1:8766/v1` works with Open WebUI and other tools.
-- **Agents (Agent shop)**: build your own agents from the bottom up. Give each one a name, a job and instructions, any of the 15 skills it needs (files, web and news, PDFs, desktop, calculator and clock), a Temperature and a Max steps limit. Give them tasks using the loaded model. Every action on your computer (reading, writing, searching files, running commands, going online) waits for your **Allow once** or **Deny**. Pair an agent with a reviewer for a team of two. Agents keep notes between tasks and can be exported and imported as `.agent.json` cards. See `docs/adr/0006-skill-library.md` and `0007-agents-built-from-skills.md`; the look is in `0010-studio-ui-and-error-contract.md`. PDF reading needs `poppler` and clipboard copy needs `wl-clipboard` (both one `pacman -S` away).
+- **Agents (Agent shop)**: build your own agents from the bottom up. Give each one a name, a job and instructions, any of the 17 skills it needs (files, books, web and news, PDFs, desktop, calculator and clock), a Temperature and a Max steps limit. Give them tasks using the loaded model. Every action on your computer (reading, writing, searching files, running commands, going online) waits for your **Allow once** or **Deny**. Pair an agent with a reviewer for a team of two. Every task ends with the files it really saved, checked on disk, and a warning if the agent says it saved a file that is not there (`docs/adr/0022-checked-file-saves.md`). Agents keep notes between tasks and can be exported and imported as `.agent.json` cards. See `docs/adr/0006-skill-library.md` and `0007-agents-built-from-skills.md`; the look is in `0010-studio-ui-and-error-contract.md`. PDF reading needs `poppler` and clipboard copy needs `wl-clipboard` (both one `pacman -S` away).
 - **System**: GPU, RAM, CPU and engine version, plus the **GPU backend** (CUDA for NVIDIA, Vulkan or ROCm for AMD) and this machine's **model size limits**: how big a model runs fully on the GPU, how big runs from GPU + RAM, and that anything bigger still runs from disk. NVIDIA cards are read with `nvidia-smi`, AMD cards straight from the `amdgpu` driver, and `llama-server --list-devices` tells the app which backend your llama.cpp build has. See `docs/adr/0018-amd-gpus-and-machine-profiles.md`.
 - **Logs**: the app, engine, jobs, agents and startup logs in one place. **Copy** or **Copy all logs** puts them on the clipboard ready to paste to Claude, with tokens and passwords hidden. `shai logs` does the same in the terminal, even when the app will not start. See `docs/adr/0012-log-window.md`.
 
@@ -54,9 +55,14 @@ shai agentvault ls / show Newsie       # your agents (shai agents is the short f
 shai agentvault add-skill Newsie read_pdf / remove-skill / edit / rm
 shai agentvault export Newsie / import newsie.agent.json   # share or back up
 shai agentvault run Newsie "UK headlines into ~/Documents/news.md"   # y/n for every action
+shai agentvault new Librarian --skills "find_passages,read_file,summarize_file,write_file" --job "..."
+shai agentvault run Librarian "Search ~/Documents/books: how do I block a port with iptables?"
 shai vault plan glm-4.5-air            # speed estimate and the best quantization for you
 shai job add "Write a full business plan for ..." --model glm   # queue it, walk away
 shai job ls / shai job show 3          # check on jobs; answers are also saved as files
+shai read bitcoin summary              # show a Markdown file nicely formatted; q quits
+shai read serious cryptography --part 46   # the passage an agent cited
+shai private on / off / shai private   # no saved chats, nothing online
 shai status                            # engine, model, GPU and memory
 shai logs --problems                   # warnings and errors from every log, ready to paste
 shai unload / shai stop                # free the GPU / stop the background app
@@ -65,6 +71,40 @@ shai unload / shai stop                # free the GPU / stop the background app
 Run `shai --help` or `shai <command> --help` for every option. Inside the repo use
 `uv run shai ...`; to have `shai` everywhere, install it once with
 `uv tool install --editable .` from the repo folder.
+
+### Ask your books
+
+An agent with the book skills works on a folder of Markdown or text files, offline:
+
+- **Find passages** ranks passages by the words of your question and gives the book and
+  part of each, so an answer can say where it came from. It matches words, not
+  meaning: if nothing useful comes back, try the words the book would use.
+- **Read file** opens any numbered part of a long file, to read around a passage.
+- **Summarize a whole book** reads the book from start to end with the loaded model, after
+  one y/n for that book. It can take an hour or more; progress is shown and Ctrl+C stops it.
+
+See `docs/adr/0023-reading-books.md`.
+
+### Keep your books current
+
+`shai bookcheck` looks for advice that is critically out of date: software that no longer
+gets security fixes, and security advice that official pages now warn against. Your book
+files are only read. What it finds goes into a notes file per book and a short report, each
+point with a link and a date, and agents see those notes when they search or summarise a book.
+
+```bash
+shai bookcheck run             # check the next 5 books now, security books first
+shai bookcheck report          # read what was new
+shai bookcheck notes firewalls # everything noted about one book
+shai bookcheck sites           # the only websites it may open
+shai bookcheck weekly on       # let it run by itself once a week; off by default
+```
+
+The weekly check runs without asking y/n, unlike every agent, so its limits are in the code:
+it can read the books folder, open a fixed list of addresses and write to
+`~/.local/share/stronghouse/book-notes`, nothing else. It needs shai running with a model
+loaded, waits until you have not used the model for 5 minutes, and catches up later if the
+computer was off. Private mode stops it. See `docs/adr/0025-book-check.md`.
 
 ## Phone remote (`shai remote`)
 
@@ -259,6 +299,18 @@ this llama.cpp build does not know). The app stops llama-servers left over from
 earlier runs by itself, on start and before every load. If the app itself says its
 port is in use, it prints the process holding it and the command to stop it.
 
+Built-in graphics (such as a Radeon 780M) share the system's RAM. shai counts both
+together, leaves room for the desktop, and refuses a load that would run the computer
+out of memory. A plain `shai load ID` picks the split; no extra flags are needed.
+
+## Converting PDF books
+
+`uv run tools/convert_book.py serious cryptography` converts one PDF from
+`~/Documents/books` to Markdown in `~/Documents/books-converted`. It keeps powers
+("2^256", not "2256"), marks code as code and leaves out page titles. The PDF and existing
+Markdown are not changed. `--from` and `--to` pick other folders. See
+`docs/adr/0025-convert-books-again.md`.
+
 ## Configuration
 
 All settings are environment variables (defined in one place, `src/stronghouse/config.py`):
@@ -273,9 +325,13 @@ All settings are environment variables (defined in one place, `src/stronghouse/c
 | `STRONGHOUSE_GPU_BACKEND` | `auto` | `cuda`, `vulkan`, `rocm` or `cpu`. `auto` asks llama-server which one it was built with. |
 | `STRONGHOUSE_GPU_GBPS` / `_RAM_GBPS` / `_DISK_GBPS` | picked per machine | Memory speeds for speed estimates. Unset, the GPU speed comes from the card (180 GB/s RTX 4060 Laptop, 250 GB/s RX 9060 XT), RAM is 40 GB/s, and the disk speed from the vault's drive (2 NVMe, 0.45 SATA SSD, 0.1 hard disk). |
 | `STRONGHOUSE_JOBS_DIR` | `<data dir>/jobs` | Where job answers are saved. |
+| `STRONGHOUSE_READ_DIRS` | `~/Desktop:~/Documents` | Folders `shai read` searches, separated by `:`. Job answers are always included. |
+| `STRONGHOUSE_BOOKS_DIR` | `~/Documents/ingest` | The Markdown books `shai bookcheck` reads. Subfolders starting with `_` are left out. |
+| `STRONGHOUSE_BOOKCHECK_BOOKS` | `5` | Books per book check. |
 | `STRONGHOUSE_NOTIFY` | `1` | Set to `0` to turn off desktop notifications for jobs. |
 | `STRONGHOUSE_REMOTE_PORT` / `STRONGHOUSE_REMOTE_HOST` | `8770` / `127.0.0.1` | Where `shai remote` listens. |
 | `STRONGHOUSE_REMOTE_SSH` / `STRONGHOUSE_REMOTE_SSH_PORT` | `localhost` / `22` | Where the remote's Terminal tab connects (`user@host`). |
+| `STRONGHOUSE_PRIVATE` | `0` | Set to `1` to start in private mode every time. |
 | `HF_TOKEN` | unset | Hugging Face token for gated models. Never logged. |
 
 Example: `STRONGHOUSE_ARCHIVE_DIR=/run/media/$USER/models uv run stronghouse`
@@ -312,6 +368,7 @@ src/stronghouse/
   core/       pure logic: offload planner, model profiling, launch args
   config.py   all settings
   app.py      wires everything together
+tools/        helpers run by hand, not part of the app
 ```
 
 Design decisions and their reasons are in [`docs/adr/`](docs/adr). The code

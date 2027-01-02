@@ -18,6 +18,7 @@ from stronghouse.core.models import (
     GpuVendor,
     HardwareProfile,
 )
+from stronghouse.core.offload_planner import SHARED_RAM_HEADROOM_BYTES
 
 MIB = 1024 * 1024
 
@@ -37,6 +38,10 @@ _DEFAULT_BACKEND = {
     GpuVendor.INTEL: GpuBackend.VULKAN,
     GpuVendor.OTHER: GpuBackend.VULKAN,
 }
+
+# llama.cpp counts borrowed system RAM in an integrated GPU's total, but only VRAM for a
+# discrete card. So a total this far above the driver's VRAM figure means built-in graphics.
+_INTEGRATED_TOTAL_RATIO = 1.25
 
 _VENDOR_WORDS = (
     ("nvidia", GpuVendor.NVIDIA),
@@ -96,7 +101,7 @@ def combine_hardware(
         engine_devices: what llama-server lists; None if it could not be asked.
         forced_backend: STRONGHOUSE_GPU_BACKEND, when the person set one.
     """
-    chosen = _largest(engine_devices or [])
+    chosen = _device_for(gpu, engine_devices or [])
     if gpu is None and chosen is not None:
         # No vendor tool reported the card (e.g. Intel), so use the engine's numbers.
         vendor = vendor_from_name(chosen.description)
@@ -113,17 +118,26 @@ def combine_hardware(
             gpu_backend=GpuBackend.CPU,
         )
     name = gpu.name or (chosen.description if chosen else None) or _unnamed(gpu.vendor)
+    shared_total = shared_free = 0
+    if chosen is not None and chosen.total_bytes > gpu.total_bytes * _INTEGRATED_TOTAL_RATIO:
+        shared_total = gpu.borrowable_total_bytes or chosen.total_bytes - gpu.total_bytes
+        # The driver's limit, or what the desktop can spare, whichever is smaller.
+        spare = max(0, ram_available_bytes - SHARED_RAM_HEADROOM_BYTES)
+        driver_free = gpu.borrowable_free_bytes if gpu.borrowable_total_bytes else shared_total
+        shared_free = min(driver_free, spare)
     several = engine_devices is not None and len(engine_devices) > 1
     return HardwareProfile(
         gpu_name=name,
-        gpu_total_bytes=gpu.total_bytes,
-        gpu_free_bytes=gpu.free_bytes,
+        gpu_total_bytes=gpu.total_bytes + shared_total,
+        gpu_free_bytes=gpu.free_bytes + shared_free,
         ram_total_bytes=ram_total_bytes,
         ram_available_bytes=ram_available_bytes,
         cpu_threads=cpu_threads,
         gpu_vendor=gpu.vendor,
         gpu_backend=resolve_backend(gpu.vendor, engine_devices, forced_backend),
         gpu_device=chosen.name if several and chosen else None,
+        gpu_shared_total_bytes=shared_total,
+        gpu_dedicated_free_bytes=gpu.free_bytes if shared_total else 0,
     )
 
 
@@ -144,6 +158,20 @@ def resolve_backend(
         chosen = _largest(engine_devices)
         return chosen.backend if chosen else GpuBackend.CPU
     return _DEFAULT_BACKEND.get(vendor, GpuBackend.CPU)
+
+
+def _device_for(gpu: GpuReading | None, devices: list[EngineDevice]) -> EngineDevice | None:
+    """llama-server's entry for the card the OS reported: the one with the same VRAM.
+
+    An integrated GPU can list more memory than a discrete card, so size alone could pick
+    the wrong one. Without a match (integrated only), take the largest.
+    """
+    if gpu is not None:
+        same = [d for d in devices if d.total_bytes <= gpu.total_bytes * _INTEGRATED_TOTAL_RATIO]
+        close = [d for d in same if d.total_bytes * _INTEGRATED_TOTAL_RATIO >= gpu.total_bytes]
+        if close:
+            return _largest(close)
+    return _largest(devices)
 
 
 def _largest(devices: list[EngineDevice]) -> EngineDevice | None:

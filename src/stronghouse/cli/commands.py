@@ -24,7 +24,9 @@ from pathlib import Path
 from stronghouse import __version__
 from stronghouse.cli import prompting, render
 from stronghouse.cli.agentvault import add_agent_commands
+from stronghouse.cli.bookcheck import add_bookcheck_commands
 from stronghouse.cli.client import ApiClient, ApiError, connect, stop_background_server
+from stronghouse.cli.reader import ReadError, add_read_command, read
 from stronghouse.cli.reference import HELP_WORDS, reference_text
 from stronghouse.cli.render import format_bytes, paint
 from stronghouse.config import Settings, load_settings
@@ -45,6 +47,12 @@ from stronghouse.core.chat_web import (
     is_web_tool,
 )
 from stronghouse.core.log_view import LOG_SOURCES, find_source, report_text, shorten_home
+from stronghouse.core.privacy import (
+    OFFLINE_REASON,
+    PRIVATE_LIMITS,
+    PRIVATE_OFF,
+    PRIVATE_ON,
+)
 from stronghouse.core.project_docs import project_context, select_sections
 from stronghouse.core.text_tool_calls import (
     TEXT_RESULT,
@@ -129,6 +137,8 @@ def vault_load(api: ApiClient, args: argparse.Namespace) -> None:
         if status["state"] in ("crashed", "stopped"):
             print("\n" + paint("The engine stopped while loading. Last log lines:", "red"))
             print("\n".join(status["log_tail"][-10:]))
+            if status.get("problem"):
+                print(paint(status["problem"], "yellow"))
             raise SystemExit(1)
         print(".", end="", flush=True)
         time.sleep(POLL_SECONDS)
@@ -335,14 +345,20 @@ def projects(api: ApiClient, args: argparse.Namespace) -> None:
 
 
 def ask(api: ApiClient, args: argparse.Namespace) -> None:
+    if args.web and _is_private(api):
+        raise ApiError(OFFLINE_REASON)
     messages = [{"role": "user", "content": " ".join(args.prompt)}]
     question = messages[0]["content"]
     reply = _answer(api, messages, ChatOptions.from_args(args))
-    save_last_answer(args.last_answer_path, question, reply)
+    _keep_for_phone(api, args, question, reply)
 
 
 def chat(api: ApiClient, args: argparse.Namespace) -> None:
     options = ChatOptions.from_args(args)
+    if _is_private(api):
+        options.web = False
+        print(paint(PRIVATE_ON, "green"))
+        print(paint(PRIVATE_LIMITS, "dim"))
     _print_chat_intro(options)
     messages: list[dict] = []
     first = " ".join(args.prompt).strip()  # `shai chat how are you` opens with that message
@@ -379,7 +395,11 @@ def chat(api: ApiClient, args: argparse.Namespace) -> None:
             continue
         if text.split()[:1] == ["/web"]:
             options.web = _switch(text, options.web)
-            print(paint(_web_state_text(options.web), "dim"))
+            if options.web and _is_private(api):
+                options.web = False
+                print(paint(OFFLINE_REASON, "yellow"))
+            else:
+                print(paint(_web_state_text(options.web), "dim"))
             continue
         if text.split()[:1] == ["/files"]:
             options.files = _switch(text, options.files)
@@ -390,7 +410,13 @@ def chat(api: ApiClient, args: argparse.Namespace) -> None:
         messages.append({"role": "user", "content": text})
         reply = _answer(api, messages, options)
         messages.append({"role": "assistant", "content": reply})
-        save_last_answer(args.last_answer_path, text, reply)
+        _keep_for_phone(api, args, text, reply)
+
+
+def _keep_for_phone(api: ApiClient, args: argparse.Namespace, question: str, reply: str) -> None:
+    """Save the latest reply for the phone remote, unless private mode promises not to."""
+    if not _is_private(api):
+        save_last_answer(args.last_answer_path, question, reply)
 
 
 def _print_chat_intro(options: ChatOptions) -> None:
@@ -673,6 +699,24 @@ def _read_prompt_file(path: str) -> str:
         raise ApiError(f"Could not read {path}: {error.strerror}") from error
 
 
+# ---------- private mode ----------
+
+
+def _is_private(api: ApiClient) -> bool:
+    try:
+        return api.get("/private")["on"]
+    except ApiError:
+        return False  # an app from before private mode; the stale-app warning covers it
+
+
+def private(api: ApiClient, args: argparse.Namespace) -> None:
+    """Show private mode, or switch it for the whole app (terminal and web page)."""
+    state = api.put("/private", {"on": args.state == "on"}) if args.state else api.get("/private")
+    print(paint(PRIVATE_ON, "green") if state["on"] else PRIVATE_OFF)
+    if state["on"]:
+        print(paint(state["limits"], "dim"))
+
+
 # ---------- system ----------
 
 
@@ -782,6 +826,8 @@ def _print_plan(entry: dict, plan: dict, command: list[str]) -> None:
         f"  RAM        {format_bytes(plan['estimated_cpu_bytes'])}"
         f" · experts of {plan['n_cpu_moe']} blocks"
     )
+    if plan.get("estimated_on_disk_bytes"):
+        print(f"  on disk    {format_bytes(plan['estimated_on_disk_bytes'])} lookup table")
     print(f"  context    {plan['context_size']} tokens · KV cache {plan['kv_cache_type']}")
     if plan["memory_mode"] == "stream_from_disk":
         print(f"  memory     {paint('streams from disk (big model mode)', 'yellow')}")
@@ -823,6 +869,8 @@ def build_parser() -> argparse.ArgumentParser:
         _add_chat,
         add_agent_commands,
         _add_job_commands,
+        add_bookcheck_commands,
+        add_read_command,
         _add_system,
     ):
         add_section(commands)
@@ -923,6 +971,11 @@ def _add_chat(commands: argparse._SubParsersAction) -> None:
 def _add_system(commands: argparse._SubParsersAction) -> None:
     commands.add_parser("status", help="engine, model and hardware").set_defaults(handler=status)
     commands.add_parser("system", help="GPU, memory and CPU").set_defaults(handler=system)
+    private_mode = commands.add_parser(
+        "private", help="private mode: chats not saved, nothing goes online"
+    )
+    private_mode.add_argument("state", nargs="?", choices=["on", "off"], help="default: show it")
+    private_mode.set_defaults(handler=private)
     commands.add_parser("stop", help="stop the background app (unloads the model)")
     logs = commands.add_parser(
         "logs", help="show the app's logs, secrets hidden (works even if the app is down)"
@@ -1016,6 +1069,15 @@ def run(argv: list[str], settings: Settings, api: ApiClient | None = None) -> in
         return 0
     if args.command == "logs":
         print(logs_text(settings, args.source, args.lines, args.problems))
+        return 0
+    if args.command == "read":
+        try:
+            read(args, settings)
+        except ReadError as error:
+            print(paint(f"Error: {error}", "red"), file=sys.stderr)
+            return 1
+        except KeyboardInterrupt:
+            return 130
         return 0
     if args.command == "stop":
         print("Stopped." if stop_background_server(settings) else "No background app was running.")

@@ -12,30 +12,38 @@ from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 
+import httpx
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from stronghouse import __version__
 from stronghouse.api.agent_routes import router as agent_router
+from stronghouse.api.bookcheck_routes import router as bookcheck_router
 from stronghouse.api.errors import install_error_handlers
 from stronghouse.api.job_routes import router as job_router
 from stronghouse.api.log_routes import router as log_router
+from stronghouse.api.private_routes import router as private_router
 from stronghouse.api.routes import router
 from stronghouse.config import Settings
+from stronghouse.core.freshness_sources import APPROVED_ADDRESSES
 from stronghouse.core.jobs import Job
 from stronghouse.core.launch_args import ExtraArgsError, build_server_args
 from stronghouse.core.machine_profile import machine_profile
 from stronghouse.core.models import HardwareProfile, LaunchPlan, MachineProfile, MemorySpeeds
 from stronghouse.core.run_setup import plan_with_settings
+from stronghouse.services.approved_web import ApprovedWeb
+from stronghouse.services.book_checker import BookChecker
 from stronghouse.services.download_manager import DownloadManager
 from stronghouse.services.engine import EngineController
 from stronghouse.services.hardware_probe import probe_hardware
 from stronghouse.services.huggingface import HuggingFaceClient
 from stronghouse.services.job_runner import JobError, JobRunner
 from stronghouse.services.library_indexer import LibraryIndexer
+from stronghouse.services.notes_folder import NotesFolder
 from stronghouse.services.notifier import DesktopNotifier
+from stronghouse.services.private_mode import PrivateMode
 from stronghouse.services.quest_runner import QuestRunner
-from stronghouse.services.skills import SkillExecutor
+from stronghouse.services.skills import APP_HEADERS, WEB_TIMEOUT, SkillExecutor
 from stronghouse.storage.agent_store import AgentStore
 from stronghouse.storage.job_store import JobStore
 from stronghouse.storage.library_db import LibraryStore
@@ -54,7 +62,9 @@ class Services:
     quests: QuestRunner
     # Runs skills for agents and the Chat page's internet access; each use is approved first.
     skills: SkillExecutor
+    private: PrivateMode
     jobs: JobRunner | None = None
+    book_checks: BookChecker | None = None
 
     def machine(self, hardware: HardwareProfile) -> MachineProfile:
         """Backend, model size limits and memory speeds for this machine."""
@@ -98,6 +108,8 @@ class Services:
             )
         except (ValueError, OSError, ExtraArgsError) as error:
             raise JobError(f"Could not plan {entry.filename}: {error}") from error
+        if plan.blocked:
+            raise JobError(plan.blocked)
         self.engine.start(Path(entry.path), plan)
         return entry.filename
 
@@ -115,7 +127,14 @@ def build_services(settings: Settings) -> Services:
     )
     downloads = DownloadManager(hub, indexer, settings.archive_dir, engine.version)
     agents = AgentStore(settings.agents_database_path)
-    skills = SkillExecutor(agents.add_note)
+    private = PrivateMode(settings.private_marker_path, start_on=settings.private)
+    notes = NotesFolder(settings.book_notes_dir)
+    skills = SkillExecutor(
+        agents.add_note,
+        is_offline=lambda: private.on,
+        write_text=engine.write_text,
+        book_points=notes.points,
+    )
     quests = QuestRunner(agents, engine, skills)
     services = Services(
         store=store,
@@ -132,6 +151,7 @@ def build_services(settings: Settings) -> Services:
         agents=agents,
         quests=quests,
         skills=skills,
+        private=private,
     )
     services.jobs = JobRunner(
         JobStore(settings.jobs_database_path),
@@ -139,6 +159,19 @@ def build_services(settings: Settings) -> Services:
         load_model=services.load_model_for_job,
         notify=DesktopNotifier(settings.notify).notify,
         output_dir=settings.jobs_output_dir,
+    )
+    services.book_checks = BookChecker(
+        settings.books_dir,
+        notes,
+        engine,
+        open_web=lambda: ApprovedWeb(
+            APPROVED_ADDRESSES,
+            httpx.Client(timeout=WEB_TIMEOUT, headers=APP_HEADERS),
+            is_offline=lambda: private.on,
+        ),
+        is_private=lambda: private.on,
+        notify=DesktopNotifier(settings.notify).notify,
+        books_per_run=settings.books_per_check,
     )
     return services
 
@@ -163,7 +196,11 @@ def create_app(services: Services) -> FastAPI:
         services.engine.stop_leftovers()
         if services.jobs is not None:
             services.jobs.start()
+        if services.book_checks is not None:
+            services.book_checks.start()
         yield
+        if services.book_checks is not None:
+            services.book_checks.stop()
         if services.jobs is not None:
             services.jobs.stop()
         # Never leave a llama-server holding GPU memory after the app quits.
@@ -175,7 +212,9 @@ def create_app(services: Services) -> FastAPI:
     app.include_router(router)
     app.include_router(agent_router)
     app.include_router(job_router)
+    app.include_router(bookcheck_router)
     app.include_router(log_router)
+    app.include_router(private_router)
     static_dir = resources.files("stronghouse.ui") / "static"
     app.mount("/", UiFiles(directory=str(static_dir), html=True), name="ui")
     return app

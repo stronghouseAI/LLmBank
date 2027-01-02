@@ -17,6 +17,18 @@ RESERVED_FLAGS = frozenset({"-m", "--model", "--host", "--port", "-hf", "--hf-re
                             "--model-url"})  # fmt: skip
 # These load the whole file into RAM, which defeats streaming a model bigger than RAM.
 NO_STREAMING_FLAGS = frozenset({"--mlock", "--no-mmap"})
+_LOAD_MODE_FLAGS = frozenset({"-lm", "--load-mode"})
+_MAPPED_LOAD_MODES = frozenset({"mmap", "auto"})
+# Built-in graphics share the system's RAM. Left alone, llama.cpp then loads the whole file
+# (no memory-mapping), lookup tables included, and keeps up to 8 GB of old prompts in RAM.
+SHARED_MEMORY_ARGS = (
+    "--load-mode", "mmap",  # weights on the CPU side stay in the file; Linux can drop them
+    "--lazy-mode", "on",  # read lookup tables a few rows at a time
+    "--no-repack",  # no second, reordered copy of the CPU weights
+    "--cache-ram", "512",  # MiB of earlier prompts (llama.cpp's default is 8192)
+    "--ctx-checkpoints", "4",  # per conversation (default 32)
+    "--parallel", "1",  # one answer at a time (default 4 slots)
+)  # fmt: skip
 
 
 class ExtraArgsError(ValueError):
@@ -49,6 +61,19 @@ def streaming_conflicts(plan: LaunchPlan) -> list[str]:
     return [arg for arg in plan.tuning.extra_args if arg in NO_STREAMING_FLAGS]
 
 
+def loads_whole_file(extra_args: tuple[str, ...]) -> bool:
+    """Whether the person's flags turn off memory-mapping, so all weights go into RAM."""
+    whole = False
+    for index, arg in enumerate(extra_args):
+        flag, _, value = arg.partition("=")
+        if flag in NO_STREAMING_FLAGS:
+            whole = True
+        elif flag in _LOAD_MODE_FLAGS:
+            value = value or "".join(extra_args[index + 1 : index + 2])
+            whole = value not in _MAPPED_LOAD_MODES
+    return whole
+
+
 def build_server_args(
     executable: str, model_path: Path, plan: LaunchPlan, host: str, port: int
 ) -> list[str]:
@@ -75,6 +100,8 @@ def build_server_args(
             "--cache-type-v", plan.kv_cache_type.value,
             "--flash-attn", "on",
         ]  # fmt: skip
+    if plan.shared_memory:
+        args += SHARED_MEMORY_ARGS
     tuning = plan.tuning
     for flag, value in (
         ("--threads", tuning.threads),

@@ -1,4 +1,4 @@
-"""The 15-skill library: catalog rules and each new skill, with no network or real desktop."""
+"""The skill library: catalog rules and each new skill, with no network or real desktop."""
 
 from datetime import UTC, datetime
 from pathlib import Path
@@ -36,8 +36,8 @@ href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.theguardian.com%2Fuk&amp;rut=x"
 # ----- catalog -----
 
 
-def test_library_has_fifteen_skills_across_all_categories():
-    assert len(SKILLS) == 15
+def test_library_has_seventeen_skills_across_all_categories():
+    assert len(SKILLS) == 17
     assert {spec.category for spec in SKILLS.values()} == set(SkillCategory)
 
 

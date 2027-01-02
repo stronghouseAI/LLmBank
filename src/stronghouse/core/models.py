@@ -24,6 +24,9 @@ class ModelProfile:
     output_bytes: int
     token_embedding_bytes: int
     kv_bytes_per_token_f16: int
+    # A big per-layer embedding table (Qwen4 n-grams, Gemma 4). Only a few rows are read
+    # per token, so llama.cpp can leave it in the file instead of loading it.
+    lookup_table_bytes: int = 0
 
     @property
     def is_moe(self) -> bool:
@@ -44,6 +47,7 @@ class ModelProfile:
             + self.total_dense_bytes
             + self.output_bytes
             + self.token_embedding_bytes
+            + self.lookup_table_bytes
         )
 
 
@@ -83,6 +87,10 @@ class GpuReading:
     name: str | None
     total_bytes: int
     free_bytes: int
+    # System RAM the driver lets this GPU borrow (amdgpu's GTT). Every AMD card reports
+    # it; only an integrated GPU should have weights there.
+    borrowable_total_bytes: int = 0
+    borrowable_free_bytes: int = 0
 
 
 @dataclass(frozen=True)
@@ -113,6 +121,15 @@ class HardwareProfile:
     gpu_device: str | None = None
     # The drive holding the vault (model files), found from the archive folder.
     archive_disk: DiskKind = DiskKind.UNKNOWN
+    # Integrated GPU only: how much of gpu_total_bytes is borrowed system RAM, and how
+    # much of gpu_free_bytes is not (memory set aside for graphics at boot).
+    gpu_shared_total_bytes: int = 0
+    gpu_dedicated_free_bytes: int = 0
+
+    @property
+    def gpu_shares_ram(self) -> bool:
+        """True for built-in graphics, whose memory comes out of system RAM."""
+        return self.has_gpu and self.gpu_shared_total_bytes > 0
 
     @property
     def has_gpu(self) -> bool:
@@ -174,6 +191,12 @@ class LaunchPlan:
     tuning: RunTuning = field(default_factory=RunTuning)
     # llama-server --device value; None lets llama.cpp use its only (or default) GPU.
     device: str | None = None
+    # Lookup tables left in the model file and read a few rows at a time.
+    estimated_on_disk_bytes: int = 0
+    # The GPU and the CPU draw on the same RAM (built-in graphics).
+    shared_memory: bool = False
+    # Why loading this would run the computer out of memory; None when it is safe to try.
+    blocked: str | None = None
 
 
 @dataclass(frozen=True)

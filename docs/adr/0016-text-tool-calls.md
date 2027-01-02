@@ -36,3 +36,14 @@ unknown extra field and passed it on to llama-server, which ignored it, so no to
 - `shai chat --debug` / `shai ask --debug` print the tools sent, the prompt exactly as the
   model's own template renders it (llama-server's `/apply-template`, via `POST /api/chat/preview`)
   and the raw reply, including any tool-call text.
+
+## Addendum: agents too (2027-01-02)
+phil wants Cisco's Foundation-Sec-8B-Instruct for security questions. Its chat template has only
+system, user and assistant turns, so an agent's tools would be dropped without a word and the
+model would answer from memory.
+- Before each agent turn the engine asks llama-server (`/props`) for the chat template. If it
+  never mentions tools, the tools, calls and results go as text in the format above.
+- Only the request to the model changes. Every action still waits for the user's y/n.
+- Models with tool support, and engines that do not report a template, work as before.
+- A model can still ignore the format. Then it answers without searching, and the task shows
+  no tool call.

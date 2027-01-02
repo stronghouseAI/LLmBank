@@ -1,4 +1,4 @@
-# 0021: Project notes by direct Markdown, no vector store
+# 0027: Project notes by direct Markdown, no vector store
 
 ## Status
 Accepted

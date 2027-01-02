@@ -75,6 +75,8 @@ SECTIONS: list[tuple[str, list[tuple[str, str]]]] = [
             ("  --web", "Let the model search the web and read pages. Asks y/n every time"),
             ("  --files", "Let the model list folders and read files. Asks y/n every time"),
             ("  --debug", "Show the exact prompt the model gets and its raw reply"),
+            ("private on / private off", "Save no chats and stay offline, until you turn it off"),
+            ("private", "Whether private mode is on"),
             ("bench", "Speed test: tokens per second"),
         ],
     ),
@@ -102,6 +104,28 @@ SECTIONS: list[tuple[str, list[tuple[str, str]]]] = [
         ],
     ),
     (
+        "READ  Markdown files, nicely formatted (the file is never changed)",
+        [
+            ("read", "Your newest Markdown files, to pick one by number"),
+            ("read WORDS", "Open a file by words from its name, e.g. shai read bitcoin summary"),
+            ("read PATH", "Open this file"),
+            ("  --part N", "Only part N, the number agents give when they cite a book"),
+        ],
+    ),
+    (
+        "BOOK CHECK  out-of-date advice in your books (the books are never changed)",
+        [
+            ("bookcheck", "Whether it is running, and when it last finished"),
+            ("bookcheck run", "Check the next 5 books now, security books first"),
+            ("  --books N", "Check N books instead"),
+            ("bookcheck weekly on / off", "Let it run by itself once a week, without asking"),
+            ("bookcheck stop", "Stop a running check"),
+            ("bookcheck report", "Read the latest report: only what is new"),
+            ("bookcheck notes WORDS", "Everything noted about one book"),
+            ("bookcheck sites", "The only websites it may open"),
+        ],
+    ),
+    (
         "SYSTEM",
         [
             ("status", "Engine state, loaded model and its plan, GPU and memory"),
@@ -125,6 +149,7 @@ EXAMPLES = [
     ('shai ask "What is 17 times 23?" --no-think', "quick answer"),
     ('shai ask --web "What changed in the latest llama.cpp?"', "answer with a web search"),
     ('shai ask --files "What is in my Downloads folder?"', "answer by reading your files"),
+    ("shai private on", "nothing saved, nothing online; then use shai chat, not shai ask"),
     ("shai load deepseek --ctx 16384 --kv q8_0", "bigger model, longer context"),
     ("shai vault plan glm-4.5-air", "speed estimate and which quantization fits best"),
     ('shai job add "Write a business plan for ..." --model glm', "queue it and walk away"),
@@ -134,6 +159,7 @@ EXAMPLES = [
         "or build it in one line",
     ),
     ('shai agentvault run Newsie "UK headlines into ~/Documents/news.md"', "run an agent"),
+    ("shai read serious cryptography --part 46", "read the passage an agent cited"),
 ]
 
 

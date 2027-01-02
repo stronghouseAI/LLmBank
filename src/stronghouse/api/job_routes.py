@@ -7,6 +7,7 @@ from dataclasses import asdict
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import Field
 
+from stronghouse.api.private_routes import require_saving
 from stronghouse.api.routes import PlanRequest
 from stronghouse.core.jobs import Job
 from stronghouse.services.job_runner import MAX_PROMPT_LENGTH, JobError, JobRunner
@@ -27,6 +28,7 @@ class JobBody(PlanRequest):
 
 @router.post("/jobs")
 def add_job(body: JobBody, request: Request) -> dict:
+    require_saving(request, "Jobs")
     runner = _runner(request)
     if body.model_id is not None and request.app.state.services.store.get(body.model_id) is None:
         raise HTTPException(404, f"No model with id {body.model_id} in the vault.")
@@ -61,6 +63,7 @@ def cancel_job(job_id: int, request: Request) -> dict:
 
 @router.post("/jobs/{job_id}/retry")
 def retry_job(job_id: int, request: Request) -> dict:
+    require_saving(request, "Jobs")
     return _job_view(_act(request, lambda runner: runner.retry(job_id)))
 
 

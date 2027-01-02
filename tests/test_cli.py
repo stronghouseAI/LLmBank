@@ -472,6 +472,7 @@ def test_agentvault_new_with_yes_no_questions(shai):
         "y",  # read files
         "y",  # write files
         "n",  # PDFs
+        "n",  # books
         "y",  # internet
         "n",  # commands
         "n",  # apps / clipboard
@@ -496,7 +497,7 @@ def test_agentvault_new_with_yes_no_questions(shai):
 
 def test_agentvault_new_lets_you_trim_the_suggested_skills(shai):
     run, services = shai
-    answers = ["Clerk", "", "y", "n", "n", "n", "n", "n", "n", "n",
+    answers = ["Clerk", "", "y", "n", "n", "n", "n", "n", "n", "n", "n",
                "n", "read_file", "", "", ""]  # fmt: skip
     code, out = run("agentvault", "new", answers=answers)
     assert code == 0, out
@@ -603,6 +604,15 @@ def test_ask_keeps_the_answer_for_the_phone(shai, tmp_path):
     assert saved.stat().st_mode & 0o777 == 0o600
 
 
+def test_private_mode_keeps_no_answer_for_the_phone(shai, tmp_path):
+    run, _ = shai
+    run("load", "qwen3")
+    run("private", "on")
+    assert run("ask", "hello")[0] == 0
+    assert run("chat", answers=["hello", "/exit"])[0] == 0
+    assert not (tmp_path / "last-answer.md").exists()
+
+
 @pytest.mark.parametrize("is_terminal", [True, False])
 def test_clear_wipes_a_terminal_but_not_a_pipe(shai, monkeypatch, is_terminal):
     run, _ = shai
@@ -657,3 +667,30 @@ def test_project_notes_reach_the_model(shai, tmp_path):
     assert with_notes["messages"][0]["role"] == "system"
     assert "A deposit is 50." in with_notes["messages"][0]["content"]
     assert [m["role"] for m in without["messages"]].count("system") == 0
+
+
+def test_agentvault_run_warns_about_a_file_that_was_never_saved(shai, tmp_path: Path):
+    run, services = shai
+    report = tmp_path / "report.txt"
+    run("agentvault", "new", "Filer", "--skills", "write_file")
+    services.engine.started = ("model", None)
+    services.engine.turns = [ModelTurn(f"I've created a report: {report}", [])] * 2
+    code, out = run("agentvault", "run", "Filer", "Save a report")
+    assert code == 0
+    assert f"Warning: The agent said it saved {report}" in out
+    assert "Files saved: none" in out
+
+
+def test_agentvault_run_lists_the_files_it_saved(shai, tmp_path: Path):
+    run, services = shai
+    report = tmp_path / "report.txt"
+    run("agentvault", "new", "Filer", "--skills", "write_file")
+    services.engine.started = ("model", None)
+    arguments = json.dumps({"path": str(report), "content": "hello"})
+    services.engine.turns = [
+        ModelTurn("", [ToolCall("c1", "write_file", arguments)]),
+        ModelTurn(f"Saved to {report}.", []),
+    ]
+    code, out = run("agentvault", "run", "Filer", "Save a report", answers=["y"])
+    assert code == 0 and "Warning" not in out
+    assert "Files saved (checked on disk):" in out and f"{report} (5 bytes)" in out

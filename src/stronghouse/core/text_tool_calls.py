@@ -2,7 +2,8 @@
 
 Many local models never send OpenAI-style `tool_calls`: their template drops the tool list,
 or llama.cpp does not recognise their call format, so the call arrives as ordinary text.
-The terminal chat teaches them one simple text format and reads it back here.
+The terminal chat, and agents whose model has no tool support, teach them one simple text
+format and read it back here.
 See docs/adr/0016-text-tool-calls.md.
 """
 
@@ -33,6 +34,12 @@ TEXT_CALL_GUIDANCE = (
     "The tools and their arguments:\n{signatures}\n"
     "The result comes back in the next message; then answer the user."
 )
+# The guidance example for the first of these tools on offer; a real one is copied best.
+_EXAMPLES: dict[str, dict] = {
+    "list_folder": {"path": "~/Downloads"},
+    "find_passages": {"folder": "~/Documents/books", "query": "port scanning"},
+    "web_search": {"query": "llama.cpp latest release"},
+}
 # What the model reads back after a text call, sent as a user message so any template works.
 TEXT_RESULT = "Result of {name} (from the app, not typed by the user):\n{result}"
 
@@ -43,12 +50,44 @@ def with_text_call_guidance(payload: dict, names: tuple[str, ...]) -> dict:
     The tools are listed with their arguments too, because a template without tool
     support drops the tool list the model would otherwise see.
     """
-    if "list_folder" in names:
-        example = example_call("list_folder", {"path": "~/Downloads"})
-    else:
-        example = example_call("web_search", {"query": "llama.cpp latest release"})
-    guidance = TEXT_CALL_GUIDANCE.format(example=example, signatures=_signatures(names))
-    return offer_tools(payload, (), guidance)
+    return offer_tools(payload, (), _guidance(names))
+
+
+def template_supports_tools(chat_template: str) -> bool:
+    """False if the model's own chat template never mentions tools, so it would drop them."""
+    return "tool" in chat_template.lower()
+
+
+def as_text_conversation(messages: list[dict], names: tuple[str, ...]) -> list[dict]:
+    """An agent's conversation for a template without tools: no tool roles, calls as text."""
+    rewritten: list[dict] = []
+    called: dict[str, str] = {}  # call id -> tool name, for the results that follow
+    for message in messages:
+        if message["role"] == "tool":
+            name = called.get(message["tool_call_id"], "the tool")
+            text = TEXT_RESULT.format(name=name, result=message["content"])
+            rewritten.append({"role": "user", "content": text})
+            continue
+        lines = [message["content"]] if message["content"] else []
+        for call in message.get("tool_calls", []):
+            called[call["id"]] = call["function"]["name"]
+            lines.append(_call_as_text(call["function"]))
+        rewritten.append({"role": message["role"], "content": "\n".join(lines)})
+    return offer_tools({"messages": rewritten}, (), _guidance(names))["messages"]
+
+
+def _call_as_text(function: dict) -> str:
+    return (
+        f'<tool_call>{{"name": {json.dumps(function["name"])}, '
+        f'"arguments": {function["arguments"]}}}</tool_call>'
+    )
+
+
+def _guidance(names: tuple[str, ...]) -> str:
+    chosen = next((name for name in _EXAMPLES if name in names), names[0])
+    required = SKILLS[chosen].parameters.get("required", [])
+    example = example_call(chosen, _EXAMPLES.get(chosen) or dict.fromkeys(required, "..."))
+    return TEXT_CALL_GUIDANCE.format(example=example, signatures=_signatures(names))
 
 
 def _signatures(names: tuple[str, ...]) -> str:
