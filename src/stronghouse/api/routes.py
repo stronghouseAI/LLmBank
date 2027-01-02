@@ -7,6 +7,7 @@ import logging
 from collections.abc import Iterator
 from dataclasses import asdict, replace
 from datetime import date, datetime
+from itertools import chain
 from pathlib import Path
 
 import httpx
@@ -15,6 +16,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from stronghouse import __version__
+from stronghouse.api.loop_guard import stop_loops
 from stronghouse.api.private_routes import is_private, require_online
 from stronghouse.core.chat_files import FILE_TOOLS, is_file_tool, with_file_tools
 from stronghouse.core.chat_transcript import ChatTurn, transcript_filename, transcript_text
@@ -246,9 +248,8 @@ def chat(body: ChatRequest, request: Request) -> StreamingResponse:
         raise HTTPException(502, "Engine closed the reply before sending anything.") from None
 
     def events():
-        yield first
         try:
-            yield from stream
+            yield from stop_loops(chain([first], stream))
         except httpx.HTTPError as error:
             # Headers are already sent, so report the failure as a final stream event.
             log.warning("Chat stream broke off: %s", error)

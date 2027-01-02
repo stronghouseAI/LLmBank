@@ -577,6 +577,11 @@ def _stream_reply(
                 answer += delta["content"]
                 shown = _print_new_text(answer, shown, offer_tools and not options.debug)
             tool_calls.add(delta.get("tool_calls") or [])
+            if loop := delta.get("loop"):
+                print(paint(_LOOP_NOTE, "yellow"))
+                if loop["field"] == "content":
+                    # The surplus copies would feed the same loop in the next reply.
+                    answer = answer[: len(answer) - loop["drop"]].rstrip()
     except KeyboardInterrupt:
         print(paint("\n(stopped)", "dim"))
         return answer, []
@@ -592,6 +597,10 @@ def _stream_reply(
     return answer, tool_calls.calls()
 
 
+_LOOP_NOTE = (
+    "\nStopped: the model was stuck repeating itself. One copy is kept in the chat. "
+    "Ask again, or try another model if it keeps happening."
+)
 _ONLY_THOUGHT_NOTE = (
     "The model used up its reply on thinking. Asking again without thinking "
     "(/think off keeps it off)."
