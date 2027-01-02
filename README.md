@@ -106,6 +106,74 @@ it can read the books folder, open a fixed list of addresses and write to
 loaded, waits until you have not used the model for 5 minutes, and catches up later if the
 computer was off. Private mode stops it. See `docs/adr/0025-book-check.md`.
 
+## Phone remote (`shai remote`)
+
+Run StronghouseAI from your phone: a plain text screen showing whether a model is awake,
+buttons to load, unload and speed-test models, and a real SSH terminal.
+
+**On the server, once:**
+
+```bash
+sudo apt install openssh-server tmux     # Arch: sudo pacman -S openssh tmux
+sudo systemctl enable --now ssh          # Arch: sshd
+uv tool install --editable .             # so `shai` works inside the SSH session
+```
+
+Install [Tailscale](https://tailscale.com/download) on the server and the phone, signed
+in to the same account. Then:
+
+```bash
+shai remote                              # prints the sign-in token; leave it running
+tailscale serve --bg 8770                # prints your private https://... address
+```
+
+Open that address on the phone, paste the token, then use the browser menu's
+**Add to Home screen**. Never use `tailscale funnel` for this: that would put it on the
+public internet.
+
+The **answer** button shows the latest `shai chat` / `shai ask` reply, to copy or download
+as Markdown. The Terminal tab logs in over SSH (your usual password or key). If your phone keyboard
+mangles what you type (a correct password is refused), use the **Type here, then Send** box. With `tmux` installed
+the session survives a locked phone. `shai remote --new-token` signs every phone out
+(restart the running remote afterwards).
+
+To keep it running after reboots, save this as `~/.config/systemd/user/shai-remote.service`:
+
+```ini
+[Unit]
+Description=StronghouseAI phone remote
+
+[Service]
+ExecStart=%h/.local/bin/shai remote
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+```
+
+```bash
+systemctl --user enable --now shai-remote
+sudo loginctl enable-linger "$USER"
+```
+
+A service does not read `~/.bashrc`, so put any `STRONGHOUSE_` settings you use there
+into the unit as `Environment=NAME=value` lines.
+
+## Project notes
+
+Give the model your own notes for one project at a time. Make a folder per project
+under `~/.local/share/stronghouse/projects/`, put `.md` files in it, then:
+
+```sh
+shai projects                  # what is there
+shai chat --project myshop     # or, inside a chat: /project myshop
+```
+
+While the notes fit in about half of the model's context they are all sent. Beyond that
+they are cut at headings and the sections sharing words with your question are sent; the
+chat shows which. The files are only read, and stay on your machine unless you also turn
+on `/web`.
+
 ## Install (Arch / Omarchy, NVIDIA laptop)
 
 ```bash
@@ -261,6 +329,8 @@ All settings are environment variables (defined in one place, `src/stronghouse/c
 | `STRONGHOUSE_BOOKS_DIR` | `~/Documents/ingest` | The Markdown books `shai bookcheck` reads. Subfolders starting with `_` are left out. |
 | `STRONGHOUSE_BOOKCHECK_BOOKS` | `5` | Books per book check. |
 | `STRONGHOUSE_NOTIFY` | `1` | Set to `0` to turn off desktop notifications for jobs. |
+| `STRONGHOUSE_REMOTE_PORT` / `STRONGHOUSE_REMOTE_HOST` | `8770` / `127.0.0.1` | Where `shai remote` listens. |
+| `STRONGHOUSE_REMOTE_SSH` / `STRONGHOUSE_REMOTE_SSH_PORT` | `localhost` / `22` | Where the remote's Terminal tab connects (`user@host`). |
 | `STRONGHOUSE_PRIVATE` | `0` | Set to `1` to start in private mode every time. |
 | `HF_TOKEN` | unset | Hugging Face token for gated models. Never logged. |
 

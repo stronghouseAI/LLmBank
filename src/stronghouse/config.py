@@ -68,6 +68,29 @@ class Settings:
     # Start in private mode every time (STRONGHOUSE_PRIVATE), whatever was chosen last.
     private: bool = False
 
+    # The phone remote (`shai remote`). It listens on this computer only; reach it
+    # from a phone through `tailscale serve` (ADR 0026).
+    remote_host: str = "127.0.0.1"
+    remote_port: int = 8770
+    # Where the remote's Terminal tab connects with ssh: "host" or "user@host".
+    remote_ssh_target: str = "localhost"
+    remote_ssh_port: int = 22
+
+    @property
+    def projects_dir(self) -> Path:
+        """One folder of Markdown notes per project, for `shai chat --project`."""
+        return self.data_dir / "projects"
+
+    @property
+    def last_answer_path(self) -> Path:
+        """The latest `shai chat` / `shai ask` reply, for the phone remote to hand over."""
+        return self.data_dir / "last-answer.md"
+
+    @property
+    def remote_token_path(self) -> Path:
+        """The secret the phone signs in with (owner-readable only)."""
+        return self.data_dir / "remote.token"
+
     @property
     def jobs_output_dir(self) -> Path:
         return self.jobs_dir or self.data_dir / "jobs"
@@ -158,6 +181,10 @@ def load_settings(environ: dict[str, str] | None = None) -> Settings:
         jobs_dir=Path(env[ENV_PREFIX + "JOBS_DIR"]).expanduser()
         if env.get(ENV_PREFIX + "JOBS_DIR")
         else None,
+        remote_host=_get("REMOTE_HOST", "127.0.0.1"),
+        remote_port=_parse_port(_get("REMOTE_PORT", "8770"), "REMOTE_PORT"),
+        remote_ssh_target=_parse_ssh_target(_get("REMOTE_SSH", "localhost")),
+        remote_ssh_port=_parse_port(_get("REMOTE_SSH_PORT", "22"), "REMOTE_SSH_PORT"),
         notify=_get("NOTIFY", "1").strip().lower() not in _OFF_WORDS,
         read_dirs=_parse_folders(_get("READ_DIRS", _DEFAULT_READ_DIRS)),
         books_dir=Path(_get("BOOKS_DIR", _DEFAULT_BOOKS_DIR)).expanduser(),
@@ -194,6 +221,14 @@ def _parse_speed(raw: str, name: str) -> float | None:
     if speed <= 0:
         raise ValueError(f"{ENV_PREFIX}{name} must be above 0, got {speed}")
     return speed * GB
+
+
+def _parse_ssh_target(raw: str) -> str:
+    target = raw.strip()
+    # A leading "-" would be read by ssh as an option, not a host.
+    if not target or target.startswith("-") or any(char.isspace() for char in target):
+        raise ValueError(f"{ENV_PREFIX}REMOTE_SSH must be host or user@host, got {raw!r}")
+    return target
 
 
 def _parse_count(raw: str, name: str) -> int:

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#000000">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>LLM House</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="stylesheet" href="remote.css">
+</head>
+<body>
+  <form id="login" class="screen" hidden>
+    <h1>LLM House</h1>
+    <p>Paste the token that <code>shai remote</code> printed.</p>
+    <input id="token" type="password" autocomplete="current-password" placeholder="Sign-in token" required>
+    <button type="submit" class="primary">Sign in</button>
+    <p id="login-error" class="error" role="alert"></p>
+  </form>
+
+  <div id="main" hidden>
+    <nav>
+      <button type="button" id="tab-home" class="tab active">House</button>
+      <button type="button" id="tab-term" class="tab">Terminal</button>
+    </nav>
+
+    <section id="home" class="screen">
+      <p id="mood" aria-live="polite">Knocking on the door…</p>
+      <p id="spin" aria-hidden="true"></p>
+      <p id="machine" class="muted"></p>
+      <button type="button" id="wake" class="primary" hidden>Wake</button>
+      <p id="notice" class="notice" role="status"></p>
+
+      <div id="controls" hidden>
+        <select id="model" aria-label="Model"></select>
+        <div class="row">
+          <button type="button" id="load" class="primary">Load</button>
+          <button type="button" id="unload">Unload</button>
+        </div>
+        <details>
+          <summary>more</summary>
+          <label for="ctx">Context length</label>
+          <select id="ctx">
+            <option value="4096">4k</option>
+            <option value="8192" selected>8k</option>
+            <option value="16384">16k</option>
+            <option value="32768">32k</option>
+            <option value="65536">64k</option>
+          </select>
+          <label for="kv">KV cache</label>
+          <select id="kv">
+            <option value="f16">f16 (default)</option>
+            <option value="q8_0">q8_0 (half the memory)</option>
+          </select>
+          <label for="ngl">Layers on GPU (blank = auto)</label>
+          <input id="ngl" type="number" min="0" inputmode="numeric">
+          <label for="moe">Expert blocks on CPU (blank = auto)</label>
+          <input id="moe" type="number" min="0" inputmode="numeric">
+          <div class="row">
+            <button type="button" id="check">Fit?</button>
+            <button type="button" id="bench">Speed</button>
+            <button type="button" id="rescan">Rescan</button>
+            <button type="button" id="logout">Sign out</button>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <section id="term" hidden>
+      <div id="quick" class="keys">
+        <button type="button" id="answer" class="primary">answer</button>
+        <button type="button" data-send="shai chat&#13;">chat</button>
+        <button type="button" id="more" aria-expanded="false">more</button>
+      </div>
+      <div id="extra" class="keys" hidden>
+        <button type="button" data-send="shai status&#13;">status</button>
+        <button type="button" data-send="shai vault ls&#13;">models</button>
+        <button type="button" data-send="shai projects&#13;">projects</button>
+        <button type="button" data-send="shai logs --problems&#13;">problems</button>
+        <button type="button" id="reconnect">reconnect</button>
+      </div>
+      <div id="answer-view" hidden>
+        <div class="row">
+          <button type="button" id="answer-copy" class="primary">Copy</button>
+          <button type="button" id="answer-save">Download .md</button>
+          <button type="button" id="answer-close">Close</button>
+        </div>
+        <p id="answer-note" class="muted" role="status"></p>
+        <pre id="answer-text"></pre>
+      </div>
+      <div id="screen"></div>
+      <form id="line">
+        <input id="line-text" type="text" placeholder="Type here, then Send" aria-label="Line to send"
+               autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="send">
+        <button type="submit">Send</button>
+        <button type="button" id="stop-reply" class="danger" data-send="&#3;">Stop</button>
+      </form>
+      <div id="keys" class="keys">
+        <button type="button" data-key="esc">Esc</button>
+        <button type="button" data-key="tab">Tab</button>
+        <button type="button" id="ctrl" aria-pressed="false">Ctrl</button>
+        <button type="button" data-key="up" aria-label="Up">↑</button>
+        <button type="button" data-key="down" aria-label="Down">↓</button>
+      </div>
+    </section>
+  </div>
+
+  <script src="names.js"></script>
+  <script src="remote.js"></script>
+</body>
+</html>
